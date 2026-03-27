@@ -1,0 +1,1046 @@
+import { useRef, useState, useEffect, useMemo, useCallback, Component, type ReactNode, type ErrorInfo } from "react";
+import { Canvas } from "@react-three/fiber";
+import { OrbitControls } from "@react-three/drei";
+import * as THREE from "three";
+
+// WebGL Error Boundary
+class WebGLErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { hasError: boolean }> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() { return { hasError: true }; }
+  componentDidCatch(_e: Error, _i: ErrorInfo) {}
+  render() {
+    if (this.state.hasError) return this.props.fallback;
+    return this.props.children;
+  }
+}
+
+// ─── Constants ───────────────────────────────────────────────────────────────
+const GRID = 80;
+const SCALE = 2.0;
+const HALF = (GRID * SCALE) / 2;
+
+const CRATER_DEFS = [
+  { cx: 15, cz: 12, r: 8, depth: 2.5 },
+  { cx: 35, cz: 25, r: 11, depth: 3.2 },
+  { cx: 55, cz: 10, r: 7, depth: 2.0 },
+  { cx: 20, cz: 50, r: 9, depth: 2.8 },
+  { cx: 60, cz: 45, r: 10, depth: 3.0 },
+  { cx: 40, cz: 65, r: 8, depth: 2.2 },
+  { cx: 10, cz: 70, r: 6, depth: 1.8 },
+  { cx: 70, cz: 68, r: 9, depth: 2.6 },
+  { cx: 50, cz: 35, r: 7, depth: 2.1 },
+  { cx: 25, cz: 35, r: 6, depth: 1.9 },
+  { cx: 65, cz: 20, r: 5, depth: 1.6 },
+  { cx: 45, cz: 55, r: 7, depth: 2.3 },
+  { cx: 30, cz: 15, r: 4, depth: 1.4 },
+  { cx: 72, cz: 35, r: 6, depth: 2.0 },
+  { cx: 8,  cz: 35, r: 5, depth: 1.7 },
+  { cx: 55, cz: 72, r: 7, depth: 2.4 },
+];
+
+// A* pathfinding
+function heuristic(a: [number, number], b: [number, number]): number {
+  return Math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2);
+}
+
+function getNeighbors(x: number, z: number, grid: number): [number, number][] {
+  const dirs: [number, number][] = [
+    [1, 0], [-1, 0], [0, 1], [0, -1],
+    [1, 1], [-1, 1], [1, -1], [-1, -1],
+  ];
+  return dirs
+    .map(([dx, dz]) => [x + dx, z + dz] as [number, number])
+    .filter(([nx, nz]) => nx >= 0 && nx < grid && nz >= 0 && nz < grid);
+}
+
+interface PathOptions {
+  mode: "safe" | "eco" | "fast" | "auto";
+  heightMap: Float32Array;
+  craterMask: Float32Array;
+  sunAngle?: number;
+  sunEnabled?: boolean;
+}
+
+function aStar(
+  start: [number, number],
+  end: [number, number],
+  opts: PathOptions
+): [number, number][] {
+  const { mode, heightMap, craterMask, sunAngle = 0, sunEnabled = false } = opts;
+  const g = GRID;
+
+  const gScore = new Float32Array(g * g).fill(Infinity);
+  const fScore = new Float32Array(g * g).fill(Infinity);
+  const cameFrom = new Int32Array(g * g).fill(-1);
+  const closed = new Uint8Array(g * g);
+  const open: number[] = [];
+
+  const idx = (x: number, z: number) => z * g + x;
+
+  const startIdx = idx(start[0], start[1]);
+  const endIdx = idx(end[0], end[1]);
+
+  gScore[startIdx] = 0;
+  fScore[startIdx] = heuristic(start, end);
+  open.push(startIdx);
+
+  let iterations = 0;
+  const MAX_ITER = g * g * 4;
+
+  while (open.length > 0 && iterations++ < MAX_ITER) {
+    // find lowest fScore in open
+    let minF = Infinity;
+    let minI = -1;
+    let minPos = -1;
+    for (let i = 0; i < open.length; i++) {
+      if (fScore[open[i]] < minF) {
+        minF = fScore[open[i]];
+        minI = open[i];
+        minPos = i;
+      }
+    }
+
+    if (minI === endIdx) {
+      // reconstruct path
+      const path: [number, number][] = [];
+      let cur = endIdx;
+      while (cur !== -1) {
+        path.push([cur % g, Math.floor(cur / g)]);
+        cur = cameFrom[cur];
+      }
+      return path.reverse();
+    }
+
+    open.splice(minPos, 1);
+    closed[minI] = 1;
+
+    const cx = minI % g;
+    const cz = Math.floor(minI / g);
+
+    for (const [nx, nz] of getNeighbors(cx, cz, g)) {
+      const ni = idx(nx, nz);
+      if (closed[ni]) continue;
+
+      const slope = Math.abs(heightMap[ni] - heightMap[minI]);
+      const craterPenalty = craterMask[ni];
+      const dist = (nx !== cx && nz !== cz) ? 1.414 : 1.0;
+
+      let cost = dist;
+
+      if (mode === "safe") {
+        // avoids slopes, avoids craters heavily
+        cost += slope * 8 + craterPenalty * 100;
+      } else if (mode === "eco") {
+        // avoids craters, prefers sun-lit areas if sun enabled
+        let sunBonus = 0;
+        if (sunEnabled) {
+          const wx = nx / g;
+          const wz = nz / g;
+          const sunRad = (sunAngle * Math.PI) / 180;
+          const sx = Math.cos(sunRad);
+          const sz = Math.sin(sunRad);
+          const dot = wx * sx + wz * sz;
+          sunBonus = (1 - Math.max(0, dot)) * 3;
+        }
+        cost += slope * 3 + craterPenalty * 100 + sunBonus;
+      } else if (mode === "fast") {
+        // shorter path, ignores slope a bit but avoids craters
+        cost += slope * 1 + craterPenalty * 100;
+      } else {
+        // auto: balanced
+        cost += slope * 4 + craterPenalty * 100;
+      }
+
+      const tentativeG = gScore[minI] + cost;
+      if (tentativeG < gScore[ni]) {
+        cameFrom[ni] = minI;
+        gScore[ni] = tentativeG;
+        fScore[ni] = tentativeG + heuristic([nx, nz], end);
+        if (!open.includes(ni)) open.push(ni);
+      }
+    }
+  }
+
+  // Fallback: straight line with crater avoidance
+  const fallback: [number, number][] = [];
+  const dx = end[0] - start[0];
+  const dz = end[1] - start[1];
+  const steps = Math.max(Math.abs(dx), Math.abs(dz)) * 2;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    let x = Math.round(start[0] + dx * t);
+    let z = Math.round(start[1] + dz * t);
+    x = Math.max(0, Math.min(g - 1, x));
+    z = Math.max(0, Math.min(g - 1, z));
+    fallback.push([x, z]);
+  }
+  return fallback;
+}
+
+// Build height map + crater mask
+function buildTerrain() {
+  const size = GRID;
+  const heightMap = new Float32Array(size * size);
+  const craterMask = new Float32Array(size * size);
+
+  for (let z = 0; z < size; z++) {
+    for (let x = 0; x < size; x++) {
+      let h = 0;
+      let cm = 0;
+      for (const c of CRATER_DEFS) {
+        const dx = x - c.cx;
+        const dz = z - c.cz;
+        const dist = Math.sqrt(dx * dx + dz * dz);
+        const nr = dist / c.r;
+        if (nr < 1.3) {
+          const shape = nr < 1 ? -(1 - nr * nr) * c.depth : (nr - 1) * c.depth * 3;
+          h += shape;
+          cm = Math.max(cm, Math.max(0, 1.1 - nr));
+        }
+      }
+      heightMap[z * size + x] = h;
+      craterMask[z * size + x] = cm;
+    }
+  }
+  return { heightMap, craterMask };
+}
+
+// Convert grid coord to world position
+function gridToWorld(gx: number, gz: number, heightMap: Float32Array): THREE.Vector3 {
+  const wx = gx * SCALE - HALF;
+  const wz = gz * SCALE - HALF;
+  const wy = heightMap[gz * GRID + gx];
+  return new THREE.Vector3(wx, wy, wz);
+}
+
+// ─── Terrain Mesh ─────────────────────────────────────────────────────────────
+function MoonTerrain({ heightMap, sunAngle, sunEnabled }: {
+  heightMap: Float32Array;
+  sunAngle: number;
+  sunEnabled: boolean;
+}) {
+  const meshRef = useRef<THREE.Mesh>(null);
+
+  const geometry = useMemo(() => {
+    const geo = new THREE.PlaneGeometry(
+      GRID * SCALE, GRID * SCALE,
+      GRID - 1, GRID - 1
+    );
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = i % GRID;
+      const z = Math.floor(i / GRID);
+      pos.setZ(i, heightMap[z * GRID + x]);
+    }
+    geo.rotateX(-Math.PI / 2);
+    geo.computeVertexNormals();
+    return geo;
+  }, [heightMap]);
+
+  const sunDir = useMemo(() => {
+    const rad = (sunAngle * Math.PI) / 180;
+    return new THREE.Vector3(Math.cos(rad), 0.8, Math.sin(rad)).normalize();
+  }, [sunAngle]);
+
+  return (
+    <mesh ref={meshRef} geometry={geometry} receiveShadow>
+      <meshStandardMaterial
+        color={0xc8c0b0}
+        roughness={0.95}
+        metalness={0.02}
+      />
+    </mesh>
+  );
+}
+
+// ─── Route Line ────────────────────────────────────────────────────────────────
+function RouteLine({ path, color, heightMap, offset }: {
+  path: [number, number][];
+  color: string;
+  heightMap: Float32Array;
+  offset: number;
+}) {
+  const points = useMemo(() =>
+    path.map(([gx, gz]) => {
+      const p = gridToWorld(gx, gz, heightMap);
+      p.y += 0.3 + offset * 0.12;
+      return p;
+    }),
+    [path, heightMap, offset]
+  );
+
+  const geometry = useMemo(() => {
+    const geo = new THREE.BufferGeometry().setFromPoints(points);
+    return geo;
+  }, [points]);
+
+  return (
+    <line>
+      <bufferGeometry attach="geometry" {...geometry} />
+      <lineBasicMaterial color={color} linewidth={2} />
+    </line>
+  );
+}
+
+// ─── Rover ─────────────────────────────────────────────────────────────────────
+function Rover({ position, heading }: { position: THREE.Vector3; heading: number }) {
+  const groupRef = useRef<THREE.Group>(null);
+
+  useEffect(() => {
+    if (groupRef.current) {
+      groupRef.current.position.copy(position);
+      groupRef.current.position.y += 0.4;
+      groupRef.current.rotation.y = heading;
+    }
+  }, [position, heading]);
+
+  return (
+    <group ref={groupRef}>
+      {/* Body */}
+      <mesh>
+        <boxGeometry args={[1.2, 0.5, 0.8]} />
+        <meshStandardMaterial color={0xd4a820} roughness={0.6} metalness={0.4} />
+      </mesh>
+      {/* Mast */}
+      <mesh position={[0, 0.45, 0]}>
+        <cylinderGeometry args={[0.05, 0.05, 0.5, 6]} />
+        <meshStandardMaterial color={0x888888} />
+      </mesh>
+      {/* Solar panels */}
+      <mesh position={[0, 0.55, 0]} rotation={[0.3, 0, 0]}>
+        <boxGeometry args={[1.8, 0.05, 0.6]} />
+        <meshStandardMaterial color={0x2244aa} roughness={0.3} metalness={0.7} />
+      </mesh>
+      {/* Wheels */}
+      {[-0.65, 0.65].map((x) =>
+        [-0.45, 0.45].map((z) => (
+          <mesh key={`${x}-${z}`} position={[x, -0.3, z]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.22, 0.22, 0.12, 8]} />
+            <meshStandardMaterial color={0x333333} roughness={0.9} />
+          </mesh>
+        ))
+      )}
+    </group>
+  );
+}
+
+// ─── Start/End Markers ──────────────────────────────────────────────────────
+function Marker({ position, color, label }: {
+  position: THREE.Vector3;
+  color: string;
+  label: string;
+}) {
+  return (
+    <group position={[position.x, position.y + 0.5, position.z]}>
+      <mesh>
+        <cylinderGeometry args={[0.25, 0.5, 1.2, 8]} />
+        <meshStandardMaterial color={color} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 0.9, 0]}>
+        <sphereGeometry args={[0.35, 8, 8]} />
+        <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.4} />
+      </mesh>
+    </group>
+  );
+}
+
+// ─── 2D Mini-Map ─────────────────────────────────────────────────────────────
+function MiniMap({
+  heightMap, craterMask, routes, activeRoute, roverPos, startCell, endCell, pickMode,
+  onPickStart, onPickEnd, sunAngle, sunEnabled
+}: {
+  heightMap: Float32Array;
+  craterMask: Float32Array;
+  routes: Record<string, [number, number][]>;
+  activeRoute: string;
+  roverPos: [number, number];
+  startCell: [number, number] | null;
+  endCell: [number, number] | null;
+  pickMode: "start" | "end" | null;
+  onPickStart: (x: number, z: number) => void;
+  onPickEnd: (x: number, z: number) => void;
+  sunAngle: number;
+  sunEnabled: boolean;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const size = 180;
+
+  const routeColors: Record<string, string> = {
+    safe: "#22c55e",
+    eco: "#eab308",
+    fast: "#f97316",
+    auto: "#8b5cf6",
+  };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const s = size / GRID;
+
+    // Draw terrain
+    for (let z = 0; z < GRID; z++) {
+      for (let x = 0; x < GRID; x++) {
+        const h = heightMap[z * GRID + x];
+        const cm = craterMask[z * GRID + x];
+        let brightness = Math.floor(160 + h * 8);
+        brightness = Math.max(60, Math.min(220, brightness));
+
+        let sunShade = 255;
+        if (sunEnabled) {
+          const rad = (sunAngle * Math.PI) / 180;
+          const sx = Math.cos(rad);
+          const sz = Math.sin(rad);
+          const nx = x / GRID;
+          const nz = z / GRID;
+          const dot = nx * sx + nz * sz;
+          sunShade = Math.floor(180 + dot * 75);
+        }
+
+        if (cm > 0.3) {
+          ctx.fillStyle = `rgb(${Math.floor(80 + cm * 40)},${Math.floor(80 + cm * 40)},${Math.floor(80 + cm * 40)})`;
+        } else {
+          const v = Math.min(255, (brightness * sunShade) / 255);
+          ctx.fillStyle = `rgb(${v},${v},${Math.floor(v * 0.9)})`;
+        }
+        ctx.fillRect(x * s, z * s, s + 0.5, s + 0.5);
+      }
+    }
+
+    // Draw all routes
+    const allModes = ["safe", "eco", "fast", "auto"];
+    for (const mode of allModes) {
+      const path = routes[mode];
+      if (!path || path.length < 2) continue;
+      ctx.strokeStyle = routeColors[mode];
+      ctx.lineWidth = mode === activeRoute ? 2.5 : 1;
+      ctx.globalAlpha = mode === activeRoute ? 1 : 0.4;
+      ctx.beginPath();
+      ctx.moveTo(path[0][0] * s + s / 2, path[0][1] * s + s / 2);
+      for (let i = 1; i < path.length; i++) {
+        ctx.lineTo(path[i][0] * s + s / 2, path[i][1] * s + s / 2);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Start marker
+    if (startCell) {
+      ctx.fillStyle = "#00ff88";
+      ctx.beginPath();
+      ctx.arc(startCell[0] * s + s / 2, startCell[1] * s + s / 2, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // End marker
+    if (endCell) {
+      ctx.fillStyle = "#ff4444";
+      ctx.beginPath();
+      ctx.arc(endCell[0] * s + s / 2, endCell[1] * s + s / 2, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Rover
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(roverPos[0] * s + s / 2, roverPos[1] * s + s / 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#000";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Sun direction arrow (if enabled)
+    if (sunEnabled) {
+      const rad = (sunAngle * Math.PI) / 180;
+      const cx = size / 2;
+      const cy = size / 2;
+      const len = 18;
+      const ex = cx + Math.cos(rad) * len;
+      const ey = cy + Math.sin(rad) * len;
+      ctx.strokeStyle = "#ffd700";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.fillStyle = "#ffd700";
+      ctx.beginPath();
+      ctx.arc(ex, ey, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }, [heightMap, craterMask, routes, activeRoute, roverPos, startCell, endCell, sunAngle, sunEnabled]);
+
+  const handleClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const s = size / GRID;
+    const x = Math.floor((e.clientX - rect.left) / s);
+    const z = Math.floor((e.clientY - rect.top) / s);
+    const gx = Math.max(0, Math.min(GRID - 1, x));
+    const gz = Math.max(0, Math.min(GRID - 1, z));
+    if (pickMode === "start") onPickStart(gx, gz);
+    if (pickMode === "end") onPickEnd(gx, gz);
+  }, [pickMode, onPickStart, onPickEnd]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={size}
+      height={size}
+      onClick={handleClick}
+      style={{
+        border: "1px solid #444",
+        cursor: pickMode ? "crosshair" : "default",
+        display: "block",
+        width: size,
+        height: size,
+      }}
+    />
+  );
+}
+
+// ─── Sunlight Control ────────────────────────────────────────────────────────
+function SunControl({ angle, onChange, enabled, onToggle }: {
+  angle: number;
+  onChange: (a: number) => void;
+  enabled: boolean;
+  onToggle: () => void;
+}) {
+  const size = 80;
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = 30;
+  const rad = (angle * Math.PI) / 180;
+  const sx = cx + Math.cos(rad) * r;
+  const sy = cy + Math.sin(rad) * r;
+
+  const handleClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (!enabled) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const mx = e.clientX - rect.left - cx;
+    const my = e.clientY - rect.top - cy;
+    const a = (Math.atan2(my, mx) * 180) / Math.PI;
+    onChange((a + 360) % 360);
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <span style={{ fontSize: 10, color: "#aaa" }}>☀ SUN DIR</span>
+        <button
+          onClick={onToggle}
+          style={{
+            fontSize: 9,
+            padding: "2px 6px",
+            borderRadius: 3,
+            border: "1px solid #555",
+            background: enabled ? "#f59e0b" : "#333",
+            color: enabled ? "#000" : "#999",
+            cursor: "pointer",
+          }}
+        >
+          {enabled ? "ON" : "OFF"}
+        </button>
+      </div>
+      <svg
+        width={size} height={size}
+        onClick={handleClick}
+        style={{ cursor: enabled ? "pointer" : "default", opacity: enabled ? 1 : 0.4 }}
+      >
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke="#444" strokeWidth={1} />
+        <circle cx={cx} cy={cy} r={3} fill="#666" />
+        {/* Cardinal labels */}
+        <text x={cx} y={8} textAnchor="middle" fill="#888" fontSize={8}>N</text>
+        <text x={size - 6} y={cy + 3} textAnchor="middle" fill="#888" fontSize={8}>E</text>
+        <text x={cx} y={size - 2} textAnchor="middle" fill="#888" fontSize={8}>S</text>
+        <text x={6} y={cy + 3} textAnchor="middle" fill="#888" fontSize={8}>W</text>
+        {/* Sun ray */}
+        <line x1={cx} y1={cy} x2={sx} y2={sy} stroke="#f59e0b" strokeWidth={2} />
+        <circle cx={sx} cy={sy} r={5} fill="#f59e0b" />
+        {/* Sun icon */}
+        {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => {
+          const ar = (a * Math.PI) / 180;
+          return (
+            <line
+              key={a}
+              x1={sx + Math.cos(ar) * 5} y1={sy + Math.sin(ar) * 5}
+              x2={sx + Math.cos(ar) * 8} y2={sy + Math.sin(ar) * 8}
+              stroke="#f59e0b" strokeWidth={1}
+            />
+          );
+        })}
+      </svg>
+      <span style={{ fontSize: 9, color: "#f59e0b" }}>{Math.round(angle)}°</span>
+      {enabled && (
+        <span style={{ fontSize: 8, color: "#888", textAlign: "center", maxWidth: 80 }}>
+          ECO mode follows sunlight
+        </span>
+      )}
+    </div>
+  );
+}
+
+// ─── Scene ───────────────────────────────────────────────────────────────────
+function Scene({
+  heightMap, craterMask, routes, activeRoute, roverGridPos,
+  startCell, endCell, sunAngle, sunEnabled
+}: {
+  heightMap: Float32Array;
+  craterMask: Float32Array;
+  routes: Record<string, [number, number][]>;
+  activeRoute: string;
+  roverGridPos: [number, number];
+  startCell: [number, number] | null;
+  endCell: [number, number] | null;
+  sunAngle: number;
+  sunEnabled: boolean;
+}) {
+  const routeColors: Record<string, string> = {
+    safe: "#22c55e",
+    eco: "#eab308",
+    fast: "#f97316",
+    auto: "#8b5cf6",
+  };
+
+  const roverWorldPos = gridToWorld(roverGridPos[0], roverGridPos[1], heightMap);
+  const sunRad = (sunAngle * Math.PI) / 180;
+  const sunX = Math.cos(sunRad) * 80;
+  const sunZ = Math.sin(sunRad) * 80;
+
+  return (
+    <>
+      <ambientLight intensity={0.3} color={0xc0d0ff} />
+      <directionalLight
+        position={[sunEnabled ? sunX : 50, 80, sunEnabled ? sunZ : 30]}
+        intensity={1.4}
+        color={0xfff5e0}
+        castShadow
+      />
+      <directionalLight position={[-30, 40, -30]} intensity={0.2} color={0x8888ff} />
+
+      <MoonTerrain heightMap={heightMap} sunAngle={sunAngle} sunEnabled={sunEnabled} />
+
+      {Object.entries(routes).map(([mode, path]) =>
+        path.length > 1 ? (
+          <RouteLine
+            key={mode}
+            path={path}
+            color={routeColors[mode]}
+            heightMap={heightMap}
+            offset={["safe", "eco", "fast", "auto"].indexOf(mode)}
+          />
+        ) : null
+      )}
+
+      {startCell && (
+        <Marker
+          position={gridToWorld(startCell[0], startCell[1], heightMap)}
+          color="#00ff88"
+          label="S"
+        />
+      )}
+      {endCell && (
+        <Marker
+          position={gridToWorld(endCell[0], endCell[1], heightMap)}
+          color="#ff4444"
+          label="E"
+        />
+      )}
+
+      <Rover position={roverWorldPos} heading={0} />
+
+      <OrbitControls
+        enablePan={true}
+        enableZoom={true}
+        enableRotate={true}
+        minDistance={20}
+        maxDistance={300}
+        target={[0, 0, 0]}
+      />
+    </>
+  );
+}
+
+// ─── Animated Rover Movement ─────────────────────────────────────────────────
+function useRoverAnimation(
+  path: [number, number][],
+  running: boolean,
+  heightMap: Float32Array,
+  onArrival: () => void
+) {
+  const stepRef = useRef(0);
+  const [gridPos, setGridPos] = useState<[number, number]>([0, 0]);
+
+  useEffect(() => {
+    if (!running || path.length === 0) return;
+    stepRef.current = 0;
+    setGridPos(path[0]);
+
+    const interval = setInterval(() => {
+      stepRef.current++;
+      if (stepRef.current >= path.length) {
+        clearInterval(interval);
+        onArrival();
+        return;
+      }
+      setGridPos(path[stepRef.current]);
+    }, 80);
+
+    return () => clearInterval(interval);
+  }, [running, path]);
+
+  return gridPos;
+}
+
+// ─── Main App ─────────────────────────────────────────────────────────────────
+export default function MoonSim() {
+  const { heightMap, craterMask } = useMemo(() => buildTerrain(), []);
+
+  const [startCell, setStartCell] = useState<[number, number] | null>(null);
+  const [endCell, setEndCell] = useState<[number, number] | null>(null);
+  const [pickMode, setPickMode] = useState<"start" | "end" | null>(null);
+  const [routes, setRoutes] = useState<Record<string, [number, number][]>>({});
+  const [activeRoute, setActiveRoute] = useState<string>("safe");
+  const [running, setRunning] = useState(false);
+  const [logs, setLogs] = useState<string[]>(["► Press PLAN PATH to begin"]);
+  const [routeStats, setRouteStats] = useState<Record<string, { risk: number; cost: number; dist: number }>>({});
+  const [arrived, setArrived] = useState(false);
+  const [sunAngle, setSunAngle] = useState(45);
+  const [sunEnabled, setSunEnabled] = useState(false);
+
+  const addLog = (msg: string) => setLogs((l) => [...l, msg]);
+
+  const activePath = routes[activeRoute] || [];
+
+  const [roverGridPos, setRoverGridPos] = useState<[number, number]>([10, 10]);
+  const stepRef = useRef(0);
+
+  // Rover movement
+  useEffect(() => {
+    if (!running || activePath.length === 0) return;
+    stepRef.current = 0;
+    setRoverGridPos(activePath[0]);
+    setArrived(false);
+
+    const interval = setInterval(() => {
+      stepRef.current++;
+      if (stepRef.current >= activePath.length) {
+        clearInterval(interval);
+        setRunning(false);
+        setArrived(true);
+        addLog(`✓ Arrival: (${activeRoute.toUpperCase()})`);
+        return;
+      }
+      setRoverGridPos(activePath[stepRef.current]);
+    }, 80);
+
+    return () => clearInterval(interval);
+  }, [running, activePath]);
+
+  const handlePlanPath = () => {
+    if (!startCell || !endCell) {
+      addLog("⚠ Pick Start and End first!");
+      return;
+    }
+
+    addLog("── Planning all routes...");
+
+    const modes = ["safe", "eco", "fast", "auto"] as const;
+    const newRoutes: Record<string, [number, number][]> = {};
+    const stats: Record<string, { risk: number; cost: number; dist: number }> = {};
+
+    for (const mode of modes) {
+      const path = aStar(startCell, endCell, {
+        mode,
+        heightMap,
+        craterMask,
+        sunAngle,
+        sunEnabled,
+      });
+      newRoutes[mode] = path;
+
+      // Compute stats
+      let totalSlope = 0;
+      let totalCost = 0;
+      for (let i = 1; i < path.length; i++) {
+        const dh = Math.abs(
+          heightMap[path[i][1] * GRID + path[i][0]] -
+          heightMap[path[i - 1][1] * GRID + path[i - 1][0]]
+        );
+        const dist = Math.sqrt(
+          (path[i][0] - path[i - 1][0]) ** 2 + (path[i][1] - path[i - 1][1]) ** 2
+        );
+        totalSlope += dh;
+        totalCost += dist;
+      }
+      const risk = totalSlope / Math.max(1, path.length - 1);
+      stats[mode] = {
+        risk: Math.round(risk * 1000) / 10,
+        cost: Math.round(totalCost * 10) / 10,
+        dist: path.length,
+      };
+    }
+
+    setRoutes(newRoutes);
+    setRouteStats(stats);
+    addLog("✓ All 4 routes planned. Select SAFE / ECO / FAST / AUTO to drive.");
+  };
+
+  const handleStartRover = () => {
+    if (!routes[activeRoute] || routes[activeRoute].length === 0) {
+      addLog("⚠ Plan path first!");
+      return;
+    }
+    if (running) {
+      setRunning(false);
+      addLog("⏹ Rover stopped.");
+      return;
+    }
+    setArrived(false);
+    setRunning(true);
+    addLog(`► Rover → ${activeRoute.toUpperCase()} mode`);
+  };
+
+  const handleClear = () => {
+    setStartCell(null);
+    setEndCell(null);
+    setRoutes({});
+    setRouteStats({});
+    setRunning(false);
+    setPickMode(null);
+    setLogs(["Cleared. Pick Start and End."]);
+  };
+
+  const handleSwap = () => {
+    const tmp = startCell;
+    setStartCell(endCell);
+    setEndCell(tmp);
+    addLog("Swapped start ↔ end");
+  };
+
+  const routeColors: Record<string, string> = {
+    safe: "#22c55e",
+    eco: "#eab308",
+    fast: "#f97316",
+    auto: "#8b5cf6",
+  };
+
+  const modeLabels: Record<string, string> = {
+    safe: "SAFE",
+    eco: "ECO",
+    fast: "FAST",
+    auto: "AUTO",
+  };
+
+  const startLabel = startCell ? `${startCell[0]}, ${startCell[1]}` : "—";
+  const endLabel = endCell ? `${endCell[0]}, ${endCell[1]}` : "—";
+
+  return (
+    <div style={{ display: "flex", width: "100vw", height: "100vh", background: "#0a0a0f", fontFamily: "monospace", overflow: "hidden" }}>
+      {/* 3D View */}
+      <div style={{ flex: 1, position: "relative" }}>
+        <div style={{ position: "absolute", top: 8, left: 8, zIndex: 10, color: "#aaa", fontSize: 11 }}>
+          <strong style={{ color: "#fff", fontSize: 13 }}>MOON ROVER SIMULATOR</strong>
+          <div>Drag to rotate · Scroll to zoom</div>
+        </div>
+        <WebGLErrorBoundary fallback={
+          <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 16, color: "#666" }}>
+            <div style={{ fontSize: 32 }}>🌙</div>
+            <div style={{ fontSize: 14, color: "#888" }}>3D view requires WebGL</div>
+            <div style={{ fontSize: 11, color: "#555" }}>Use the mini-map on the right to plan routes</div>
+          </div>
+        }>
+          <Canvas
+            camera={{ position: [0, 80, 100], fov: 50 }}
+            shadows
+            gl={{ failIfMajorPerformanceCaveat: false, antialias: true }}
+            style={{ background: "#050510" }}
+            onCreated={({ gl }) => {
+              gl.shadowMap.enabled = true;
+            }}
+          >
+            <Scene
+              heightMap={heightMap}
+              craterMask={craterMask}
+              routes={routes}
+              activeRoute={activeRoute}
+              roverGridPos={roverGridPos}
+              startCell={startCell}
+              endCell={endCell}
+              sunAngle={sunAngle}
+              sunEnabled={sunEnabled}
+            />
+          </Canvas>
+        </WebGLErrorBoundary>
+      </div>
+
+      {/* Right Panel */}
+      <div style={{
+        width: 230,
+        background: "#111118",
+        borderLeft: "1px solid #2a2a3a",
+        display: "flex",
+        flexDirection: "column",
+        color: "#ccc",
+        fontSize: 11,
+        overflowY: "auto",
+      }}>
+        {/* Header */}
+        <div style={{ padding: "10px 10px 6px", borderBottom: "1px solid #2a2a3a" }}>
+          <div style={{ fontWeight: "bold", color: "#fff", fontSize: 12, marginBottom: 4 }}>Moon Route</div>
+
+          {/* Mini Map */}
+          <MiniMap
+            heightMap={heightMap}
+            craterMask={craterMask}
+            routes={routes}
+            activeRoute={activeRoute}
+            roverPos={roverGridPos}
+            startCell={startCell}
+            endCell={endCell}
+            pickMode={pickMode}
+            onPickStart={(x, z) => { setStartCell([x, z]); setPickMode(null); addLog(`Start: ${x},${z}`); }}
+            onPickEnd={(x, z) => { setEndCell([x, z]); setPickMode(null); addLog(`End: ${x},${z}`); }}
+            sunAngle={sunAngle}
+            sunEnabled={sunEnabled}
+          />
+
+          {/* Coordinates */}
+          <div style={{ marginTop: 6, fontSize: 10, color: "#888" }}>
+            <span>Start: </span><span style={{ color: "#00ff88" }}>{startLabel}</span>
+            {"  "}
+            <span>End: </span><span style={{ color: "#ff6666" }}>{endLabel}</span>
+          </div>
+        </div>
+
+        {/* Pick Buttons */}
+        <div style={{ padding: "6px 10px", borderBottom: "1px solid #2a2a3a", display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ display: "flex", gap: 4 }}>
+            <button onClick={() => setPickMode("start")}
+              style={btnStyle(pickMode === "start" ? "#00ff88" : "#333", pickMode === "start" ? "#000" : "#ccc")}>
+              Pick Start
+            </button>
+            <button onClick={() => setPickMode("end")}
+              style={btnStyle(pickMode === "end" ? "#ff4444" : "#333", pickMode === "end" ? "#fff" : "#ccc")}>
+              Pick End
+            </button>
+          </div>
+          <div style={{ display: "flex", gap: 4 }}>
+            <button onClick={handleClear} style={btnStyle("#333", "#ccc")}>Clear</button>
+            <button onClick={handleSwap} style={btnStyle("#333", "#ccc")}>Swap ⇄</button>
+            <button onClick={handlePlanPath} style={btnStyle("#1a3a6a", "#66aaff")}>Plan Path</button>
+          </div>
+
+          {/* Sun Direction Control */}
+          <div style={{ marginTop: 4, padding: 6, background: "#0d1520", borderRadius: 4, border: "1px solid #2a2a3a" }}>
+            <SunControl
+              angle={sunAngle}
+              onChange={setSunAngle}
+              enabled={sunEnabled}
+              onToggle={() => { setSunEnabled(!sunEnabled); addLog(`Sun mode: ${!sunEnabled ? "ON" : "OFF"}`); }}
+            />
+          </div>
+        </div>
+
+        {/* Route Selection */}
+        <div style={{ padding: "6px 10px", borderBottom: "1px solid #2a2a3a" }}>
+          <div style={{ fontSize: 10, color: "#888", marginBottom: 4 }}>SELECT ROUTE:</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 3 }}>
+            {["safe", "eco", "fast", "auto"].map((mode) => (
+              <button
+                key={mode}
+                onClick={() => {
+                  setActiveRoute(mode);
+                  if (running) setRunning(false);
+                  addLog(`Mode: ${mode.toUpperCase()}`);
+                }}
+                style={{
+                  ...btnStyle(
+                    activeRoute === mode ? routeColors[mode] : "#1e1e2a",
+                    activeRoute === mode ? "#000" : routeColors[mode]
+                  ),
+                  fontWeight: "bold",
+                  border: `1px solid ${routeColors[mode]}`,
+                }}
+              >
+                {modeLabels[mode]}
+              </button>
+            ))}
+          </div>
+          <div style={{ marginTop: 4 }}>
+            <button
+              onClick={handleStartRover}
+              style={{
+                ...btnStyle(running ? "#7f1d1d" : "#1a3a1a", running ? "#fca5a5" : "#4ade80"),
+                width: "100%",
+                fontWeight: "bold",
+                border: `1px solid ${running ? "#f87171" : "#22c55e"}`,
+              }}
+            >
+              {running ? "⏹ STOP ROVER" : "▶ START ROVER"}
+            </button>
+          </div>
+        </div>
+
+        {/* Route Analysis */}
+        {Object.keys(routeStats).length > 0 && (
+          <div style={{ padding: "6px 10px", borderBottom: "1px solid #2a2a3a" }}>
+            <div style={{ fontSize: 10, color: "#888", marginBottom: 4 }}>ROUTE ANALYSIS:</div>
+            {["safe", "eco", "fast", "auto"].map((mode) => {
+              const s = routeStats[mode];
+              if (!s) return null;
+              return (
+                <div key={mode} style={{ marginBottom: 5, padding: "4px 6px", background: activeRoute === mode ? "#1a1a2a" : "transparent", borderRadius: 3 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                    <span style={{ width: 8, height: 8, borderRadius: "50%", background: routeColors[mode], display: "inline-block" }} />
+                    <span style={{ color: routeColors[mode], fontWeight: "bold" }}>{mode.toUpperCase()}</span>
+                    <span style={{ marginLeft: "auto", color: "#666", fontSize: 10 }}>{s.dist}m</span>
+                  </div>
+                  <div style={{ fontSize: 9, color: "#777", paddingLeft: 12 }}>
+                    Risk: {s.risk}% &nbsp; Cost: {s.cost}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Logs */}
+        <div style={{ padding: "6px 10px", flex: 1, display: "flex", flexDirection: "column" }}>
+          <div style={{ fontSize: 10, color: "#888", marginBottom: 4 }}>ROUTE LOGS:</div>
+          <div style={{
+            flex: 1,
+            overflowY: "auto",
+            fontSize: 9,
+            lineHeight: 1.6,
+            color: "#888",
+            maxHeight: 140,
+          }}>
+            {logs.map((l, i) => (
+              <div key={i} style={{ color: l.startsWith("✓") ? "#4ade80" : l.startsWith("⚠") ? "#fbbf24" : l.startsWith("►") ? "#60a5fa" : "#777" }}>
+                {l}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function btnStyle(bg: string, color: string): React.CSSProperties {
+  return {
+    background: bg,
+    color,
+    border: "1px solid #333",
+    borderRadius: 3,
+    padding: "4px 8px",
+    cursor: "pointer",
+    fontSize: 10,
+    flex: 1,
+  };
+}
