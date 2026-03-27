@@ -23,22 +23,24 @@ const SCALE = 2.0;
 const HALF = (GRID * SCALE) / 2;
 
 const CRATER_DEFS = [
-  { cx: 15, cz: 12, r: 8, depth: 2.5 },
-  { cx: 35, cz: 25, r: 11, depth: 3.2 },
-  { cx: 55, cz: 10, r: 7, depth: 2.0 },
-  { cx: 20, cz: 50, r: 9, depth: 2.8 },
-  { cx: 60, cz: 45, r: 10, depth: 3.0 },
-  { cx: 40, cz: 65, r: 8, depth: 2.2 },
-  { cx: 10, cz: 70, r: 6, depth: 1.8 },
-  { cx: 70, cz: 68, r: 9, depth: 2.6 },
-  { cx: 50, cz: 35, r: 7, depth: 2.1 },
-  { cx: 25, cz: 35, r: 6, depth: 1.9 },
-  { cx: 65, cz: 20, r: 5, depth: 1.6 },
-  { cx: 45, cz: 55, r: 7, depth: 2.3 },
-  { cx: 30, cz: 15, r: 4, depth: 1.4 },
-  { cx: 72, cz: 35, r: 6, depth: 2.0 },
-  { cx: 8,  cz: 35, r: 5, depth: 1.7 },
-  { cx: 55, cz: 72, r: 7, depth: 2.4 },
+  { cx: 12, cz: 10, r: 9,  depth: 3.2 },
+  { cx: 38, cz: 20, r: 13, depth: 4.5 },
+  { cx: 60, cz: 8,  r: 8,  depth: 2.8 },
+  { cx: 18, cz: 48, r: 11, depth: 3.6 },
+  { cx: 62, cz: 42, r: 12, depth: 4.0 },
+  { cx: 42, cz: 62, r: 9,  depth: 3.0 },
+  { cx: 8,  cz: 68, r: 7,  depth: 2.4 },
+  { cx: 70, cz: 65, r: 10, depth: 3.4 },
+  { cx: 50, cz: 33, r: 8,  depth: 2.8 },
+  { cx: 24, cz: 32, r: 7,  depth: 2.6 },
+  { cx: 67, cz: 18, r: 6,  depth: 2.2 },
+  { cx: 44, cz: 53, r: 8,  depth: 2.7 },
+  { cx: 28, cz: 13, r: 5,  depth: 1.8 },
+  { cx: 73, cz: 33, r: 7,  depth: 2.4 },
+  { cx: 6,  cz: 33, r: 6,  depth: 2.0 },
+  { cx: 55, cz: 73, r: 8,  depth: 2.6 },
+  { cx: 32, cz: 58, r: 6,  depth: 2.0 },
+  { cx: 75, cz: 52, r: 5,  depth: 1.7 },
 ];
 
 // A* pathfinding
@@ -181,6 +183,26 @@ function aStar(
 }
 
 // Build height map + crater mask
+// Returns the height contribution of a single impact crater at normalized radius nr.
+// Classic lunar crater profile: bowl floor → steep wall → raised rim → ejecta blanket
+function craterHeight(nr: number, depth: number): number {
+  const rimH = depth * 0.18; // rim peak height above flat ground
+  if (nr <= 0.55) {
+    // Flat bowl floor with slight central dome
+    return -depth + depth * 0.15 * (nr / 0.55) * (nr / 0.55);
+  } else if (nr <= 1.0) {
+    // Wall: smooth bezier from floor edge to rim peak
+    const t = (nr - 0.55) / 0.45;
+    const floorH = -depth + depth * 0.15;
+    return floorH + (rimH - floorH) * (t * t * (3 - 2 * t)); // smoothstep
+  } else if (nr <= 1.6) {
+    // Ejecta blanket: rim drops back to zero
+    const t = (nr - 1.0) / 0.6;
+    return rimH * (1 - t) * (1 - t);
+  }
+  return 0;
+}
+
 function buildTerrain() {
   const size = GRID;
   const heightMap = new Float32Array(size * size);
@@ -195,10 +217,18 @@ function buildTerrain() {
         const dz = z - c.cz;
         const dist = Math.sqrt(dx * dx + dz * dz);
         const nr = dist / c.r;
-        if (nr < 1.3) {
-          const shape = nr < 1 ? -(1 - nr * nr) * c.depth : (nr - 1) * c.depth * 3;
-          h += shape;
-          cm = Math.max(cm, Math.max(0, 1.1 - nr));
+        if (nr < 1.7) {
+          const ch = craterHeight(nr, c.depth);
+          // Blend: use the most prominent feature (deepest crater wins at center, tallest rim wins at rim)
+          if (ch < 0) {
+            h = Math.min(h, ch);
+          } else {
+            h = Math.max(h, ch);
+          }
+          // Crater mask: penalize bowl + rim for pathfinding
+          if (nr <= 1.1) {
+            cm = Math.max(cm, Math.max(0, 1.1 - nr));
+          }
         }
       }
       heightMap[z * size + x] = h;
@@ -292,35 +322,91 @@ function Rover({ position, heading }: { position: THREE.Vector3; heading: number
   useEffect(() => {
     if (groupRef.current) {
       groupRef.current.position.copy(position);
-      groupRef.current.position.y += 0.4;
+      groupRef.current.position.y += 1.1;
       groupRef.current.rotation.y = heading;
     }
   }, [position, heading]);
 
   return (
     <group ref={groupRef}>
-      {/* Body */}
+      {/* Main chassis */}
       <mesh>
-        <boxGeometry args={[1.2, 0.5, 0.8]} />
-        <meshStandardMaterial color={0xd4a820} roughness={0.6} metalness={0.4} />
+        <boxGeometry args={[3.6, 1.2, 2.2]} />
+        <meshStandardMaterial color={0xd4a820} roughness={0.55} metalness={0.45} />
       </mesh>
-      {/* Mast */}
-      <mesh position={[0, 0.45, 0]}>
-        <cylinderGeometry args={[0.05, 0.05, 0.5, 6]} />
-        <meshStandardMaterial color={0x888888} />
+      {/* Chassis underside detail */}
+      <mesh position={[0, -0.7, 0]}>
+        <boxGeometry args={[3.2, 0.3, 1.8]} />
+        <meshStandardMaterial color={0xaa8810} roughness={0.7} metalness={0.3} />
       </mesh>
-      {/* Solar panels */}
-      <mesh position={[0, 0.55, 0]} rotation={[0.3, 0, 0]}>
-        <boxGeometry args={[1.8, 0.05, 0.6]} />
-        <meshStandardMaterial color={0x2244aa} roughness={0.3} metalness={0.7} />
+      {/* Mast base */}
+      <mesh position={[0.4, 0.9, 0]}>
+        <cylinderGeometry args={[0.14, 0.16, 0.5, 8]} />
+        <meshStandardMaterial color={0x999999} metalness={0.5} />
       </mesh>
-      {/* Wheels */}
-      {[-0.65, 0.65].map((x) =>
-        [-0.45, 0.45].map((z) => (
-          <mesh key={`${x}-${z}`} position={[x, -0.3, z]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.22, 0.22, 0.12, 8]} />
-            <meshStandardMaterial color={0x333333} roughness={0.9} />
-          </mesh>
+      {/* Mast upper */}
+      <mesh position={[0.4, 1.65, 0]}>
+        <cylinderGeometry args={[0.1, 0.14, 1.0, 8]} />
+        <meshStandardMaterial color={0xbbbbbb} metalness={0.6} />
+      </mesh>
+      {/* Camera head */}
+      <mesh position={[0.4, 2.2, 0]}>
+        <boxGeometry args={[0.45, 0.35, 0.55]} />
+        <meshStandardMaterial color={0x444444} roughness={0.4} metalness={0.6} />
+      </mesh>
+      {/* Solar panel left */}
+      <mesh position={[-1.0, 1.4, 0]} rotation={[0.25, 0, 0]}>
+        <boxGeometry args={[2.8, 0.1, 1.6]} />
+        <meshStandardMaterial color={0x1a3688} roughness={0.2} metalness={0.8} emissive={0x112244} emissiveIntensity={0.15} />
+      </mesh>
+      {/* Solar panel right */}
+      <mesh position={[1.5, 1.4, 0]} rotation={[0.25, 0, 0]}>
+        <boxGeometry args={[1.6, 0.1, 1.6]} />
+        <meshStandardMaterial color={0x1a3688} roughness={0.2} metalness={0.8} emissive={0x112244} emissiveIntensity={0.15} />
+      </mesh>
+      {/* Antenna dish */}
+      <mesh position={[-0.6, 1.55, 0]} rotation={[Math.PI / 4, 0, 0]}>
+        <cylinderGeometry args={[0.5, 0.08, 0.12, 12]} />
+        <meshStandardMaterial color={0xcccccc} metalness={0.7} roughness={0.3} />
+      </mesh>
+      {/* Rocker arm left front */}
+      <mesh position={[-2.0, -0.35, -0.6]} rotation={[0, 0, 0.15]}>
+        <boxGeometry args={[0.2, 1.1, 0.18]} />
+        <meshStandardMaterial color={0x888888} roughness={0.6} />
+      </mesh>
+      {/* Rocker arm left rear */}
+      <mesh position={[-2.0, -0.35, 0.6]} rotation={[0, 0, -0.1]}>
+        <boxGeometry args={[0.2, 1.1, 0.18]} />
+        <meshStandardMaterial color={0x888888} roughness={0.6} />
+      </mesh>
+      {/* Wheels — 3 on each side */}
+      {([-1.95, 1.95] as number[]).map((x) =>
+        ([-1.0, 0, 1.0] as number[]).map((z) => (
+          <group key={`w-${x}-${z}`} position={[x, -1.0, z]}>
+            <mesh rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.62, 0.62, 0.35, 14]} />
+              <meshStandardMaterial color={0x222222} roughness={0.95} />
+            </mesh>
+            {/* Wheel hub */}
+            <mesh rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.28, 0.28, 0.38, 8]} />
+              <meshStandardMaterial color={0x888888} metalness={0.5} />
+            </mesh>
+            {/* Wheel tread bars */}
+            {Array.from({ length: 10 }).map((_, i) => {
+              const angle = (i / 10) * Math.PI * 2;
+              return (
+                <mesh
+                  key={i}
+                  position={[0, Math.sin(angle) * 0.62, Math.cos(angle) * 0.62]}
+                  rotation={[angle, 0, Math.PI / 2]}
+                >
+                  <boxGeometry args={[0.36, 0.1, 0.14]} />
+                  <meshStandardMaterial color={0x333333} roughness={0.99} />
+                </mesh>
+              );
+            })}
+          </group>
         ))
       )}
     </group>
@@ -386,11 +472,10 @@ function MiniMap({
     for (let z = 0; z < GRID; z++) {
       for (let x = 0; x < GRID; x++) {
         const h = heightMap[z * GRID + x];
-        const cm = craterMask[z * GRID + x];
-        let brightness = Math.floor(160 + h * 8);
-        brightness = Math.max(60, Math.min(220, brightness));
+        // Map height to brightness: deep bowl=dark, flat ground=medium, raised rim=bright
+        const baseV = Math.floor(148 + h * 16);
+        let v = Math.min(240, Math.max(40, baseV));
 
-        let sunShade = 255;
         if (sunEnabled) {
           const rad = (sunAngle * Math.PI) / 180;
           const sx = Math.cos(rad);
@@ -398,15 +483,11 @@ function MiniMap({
           const nx = x / GRID;
           const nz = z / GRID;
           const dot = nx * sx + nz * sz;
-          sunShade = Math.floor(180 + dot * 75);
+          const sunFactor = (180 + dot * 75) / 220;
+          v = Math.min(255, Math.floor(v * sunFactor));
         }
 
-        if (cm > 0.3) {
-          ctx.fillStyle = `rgb(${Math.floor(80 + cm * 40)},${Math.floor(80 + cm * 40)},${Math.floor(80 + cm * 40)})`;
-        } else {
-          const v = Math.min(255, (brightness * sunShade) / 255);
-          ctx.fillStyle = `rgb(${v},${v},${Math.floor(v * 0.9)})`;
-        }
+        ctx.fillStyle = `rgb(${v},${v},${Math.floor(v * 0.91)})`;
         ctx.fillRect(x * s, z * s, s + 0.5, s + 0.5);
       }
     }
@@ -861,6 +942,7 @@ export default function MoonSim() {
             style={{ background: "#050510" }}
             onCreated={({ gl }) => {
               gl.shadowMap.enabled = true;
+              gl.shadowMap.type = THREE.PCFShadowMap;
             }}
           >
             <Scene
