@@ -22,18 +22,55 @@ const GRID = 80;
 const SCALE = 2.0;
 const HALF = (GRID * SCALE) / 2;
 
-const CRATER_DEFS = [
-  { cx: 14, cz: 12, r: 10, depth: 3.5 },
-  { cx: 55, cz: 10, r: 8,  depth: 2.8 },
-  { cx: 20, cz: 50, r: 12, depth: 4.0 },
-  { cx: 65, cz: 42, r: 11, depth: 3.6 },
-  { cx: 42, cz: 65, r: 9,  depth: 3.0 },
-  { cx: 72, cz: 70, r: 8,  depth: 2.6 },
-  { cx: 48, cz: 32, r: 7,  depth: 2.4 },
-  { cx: 30, cz: 72, r: 6,  depth: 2.0 },
-  { cx: 70, cz: 22, r: 7,  depth: 2.5 },
-  { cx: 8,  cz: 60, r: 6,  depth: 1.9 },
+// Large craters (prominent raised rims)
+const LARGE_CRATERS = [
+  { cx: 10, cz: 8,  r: 16, depth: 4.0 },
+  { cx: 72, cz: 6,  r: 14, depth: 3.6 },
+  { cx: 38, cz: 44, r: 18, depth: 4.8 },
+  { cx: 72, cz: 60, r: 15, depth: 4.0 },
+  { cx: 8,  cz: 68, r: 13, depth: 3.4 },
+  { cx: 55, cz: 78, r: 14, depth: 3.8 },
 ];
+
+// Medium craters
+const MEDIUM_CRATERS = [
+  { cx: 28, cz: 20, r: 8, depth: 2.4 },
+  { cx: 60, cz: 28, r: 7, depth: 2.1 },
+  { cx: 18, cz: 38, r: 9, depth: 2.6 },
+  { cx: 50, cz: 18, r: 7, depth: 2.0 },
+  { cx: 64, cz: 48, r: 8, depth: 2.3 },
+  { cx: 30, cz: 60, r: 7, depth: 2.1 },
+  { cx: 76, cz: 36, r: 6, depth: 1.9 },
+  { cx: 44, cz: 30, r: 6, depth: 1.8 },
+  { cx: 20, cz: 78, r: 7, depth: 2.0 },
+  { cx: 52, cz: 54, r: 6, depth: 1.7 },
+];
+
+// Small pockmarks
+const SMALL_CRATERS = [
+  { cx: 6,  cz: 22, r: 3, depth: 1.0 },
+  { cx: 22, cz: 10, r: 3, depth: 0.9 },
+  { cx: 40, cz: 14, r: 4, depth: 1.1 },
+  { cx: 68, cz: 18, r: 3, depth: 0.9 },
+  { cx: 44, cz: 56, r: 4, depth: 1.2 },
+  { cx: 16, cz: 52, r: 3, depth: 1.0 },
+  { cx: 58, cz: 64, r: 3, depth: 0.8 },
+  { cx: 36, cz: 70, r: 4, depth: 1.1 },
+  { cx: 76, cz: 74, r: 3, depth: 0.9 },
+  { cx: 62, cz: 74, r: 3, depth: 0.8 },
+  { cx: 34, cz: 36, r: 3, depth: 0.9 },
+  { cx: 56, cz: 40, r: 4, depth: 1.0 },
+  { cx: 14, cz: 28, r: 3, depth: 0.8 },
+  { cx: 74, cz: 48, r: 3, depth: 0.9 },
+  { cx: 26, cz: 46, r: 3, depth: 0.8 },
+  { cx: 46, cz: 68, r: 3, depth: 0.9 },
+  { cx: 8,  cz: 44, r: 3, depth: 0.8 },
+  { cx: 68, cz: 32, r: 3, depth: 0.9 },
+  { cx: 32, cz: 4,  r: 3, depth: 0.9 },
+  { cx: 54, cz: 6,  r: 3, depth: 0.8 },
+];
+
+const CRATER_DEFS = [...LARGE_CRATERS, ...MEDIUM_CRATERS, ...SMALL_CRATERS];
 
 // A* pathfinding
 function heuristic(a: [number, number], b: [number, number]): number {
@@ -174,13 +211,48 @@ function aStar(
   return fallback;
 }
 
-// Pure smooth Gaussian depression — craters sink downward (-y) only, no raised rims.
-// sigma controls the spread of the bowl relative to radius r.
-function craterHeight(distFromCenter: number, r: number, depth: number): number {
-  // Gaussian: perfectly smooth, fades naturally to 0 far from center
-  const sigma = r * 0.52;
-  const gaussian = Math.exp(-(distFromCenter * distFromCenter) / (2 * sigma * sigma));
-  return -depth * gaussian;
+// Seeded pseudo-random number (deterministic)
+function seededRand(seed: number): number {
+  const x = Math.sin(seed + 1) * 43758.5453123;
+  return x - Math.floor(x);
+}
+
+// Simple value noise — smooth random bumps across the surface
+function valueNoise(x: number, z: number, scale: number, seed: number): number {
+  const sx = x / scale;
+  const sz = z / scale;
+  const ix = Math.floor(sx);
+  const iz = Math.floor(sz);
+  const fx = sx - ix;
+  const fz = sz - iz;
+  // Smoothstep
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const v00 = seededRand(ix * 131 + iz * 673 + seed);
+  const v10 = seededRand((ix + 1) * 131 + iz * 673 + seed);
+  const v01 = seededRand(ix * 131 + (iz + 1) * 673 + seed);
+  const v11 = seededRand((ix + 1) * 131 + (iz + 1) * 673 + seed);
+  return (v00 * (1 - ux) + v10 * ux) * (1 - uz) + (v01 * (1 - ux) + v11 * ux) * uz;
+}
+
+// Classic lunar crater profile: bowl + raised rim + ejecta blanket
+function craterProfileHeight(nr: number, depth: number): number {
+  const rimH = depth * 0.22;
+  if (nr <= 0.5) {
+    // Bowl floor: smooth flat bottom
+    return -(depth * (1.0 - nr * 0.3));
+  } else if (nr <= 1.0) {
+    // Wall rising to rim peak
+    const t = (nr - 0.5) / 0.5;
+    const sm = t * t * (3 - 2 * t);
+    return -depth * (1.0 - 0.15) + (rimH + depth * 0.85) * sm;
+  } else if (nr <= 1.8) {
+    // Ejecta: rim drops smoothly to flat
+    const t = (nr - 1.0) / 0.8;
+    const sm = 1.0 - t * t * (3 - 2 * t);
+    return rimH * sm;
+  }
+  return 0;
 }
 
 function buildTerrain() {
@@ -191,37 +263,50 @@ function buildTerrain() {
   for (let z = 0; z < size; z++) {
     for (let x = 0; x < size; x++) {
       let h = 0;
+
+      // Layer 1: large-scale surface undulation
+      h += valueNoise(x, z, 30, 7) * 0.6 - 0.3;
+
+      // Layer 2: medium bumps (the rough pebbly texture in the reference)
+      h += valueNoise(x, z, 8, 17) * 0.35 - 0.175;
+
+      // Layer 3: fine micro-roughness
+      h += valueNoise(x, z, 3, 41) * 0.12 - 0.06;
+
       let cm = 0;
+
       for (const c of CRATER_DEFS) {
         const dx = x - c.cx;
         const dz = z - c.cz;
         const dist = Math.sqrt(dx * dx + dz * dz);
-        // Accumulate depressions — deepest point wins (most negative)
-        const ch = craterHeight(dist, c.r, c.depth);
-        if (ch < h) h = ch;
-        // Pathfinding mask: penalise cells near crater centre
         const nr = dist / c.r;
-        if (nr < 1.0) {
-          cm = Math.max(cm, 1.0 - nr);
+
+        if (nr < 1.85) {
+          const ch = craterProfileHeight(nr, c.depth);
+          // Blend: craters dominate over noise
+          const blend = Math.max(0, 1 - Math.max(0, nr - 1.5) / 0.35);
+          h = h * (1 - blend) + (h + ch) * blend;
+
+          // Pathfinding mask: penalise bowl + steep rim
+          if (nr < 1.1) {
+            cm = Math.max(cm, Math.max(0, 1.1 - nr));
+          }
         }
       }
+
       heightMap[z * size + x] = h;
       craterMask[z * size + x] = cm;
     }
   }
 
-  // Smooth the height map with a simple box blur (3-pass) for extra-soft transitions
-  for (let pass = 0; pass < 3; pass++) {
-    const tmp = new Float32Array(heightMap);
-    for (let z = 1; z < size - 1; z++) {
-      for (let x = 1; x < size - 1; x++) {
-        const avg = (
-          tmp[(z - 1) * size + x] + tmp[(z + 1) * size + x] +
-          tmp[z * size + x - 1] + tmp[z * size + x + 1] +
-          tmp[z * size + x] * 2
-        ) / 6;
-        heightMap[z * size + x] = avg;
-      }
+  // One smooth pass to soften the very finest noise
+  const tmp = new Float32Array(heightMap);
+  for (let z = 1; z < size - 1; z++) {
+    for (let x = 1; x < size - 1; x++) {
+      heightMap[z * size + x] =
+        tmp[z * size + x] * 0.5 +
+        (tmp[(z - 1) * size + x] + tmp[(z + 1) * size + x] +
+         tmp[z * size + x - 1] + tmp[z * size + x + 1]) * 0.125;
     }
   }
 
@@ -268,9 +353,9 @@ function MoonTerrain({ heightMap, sunAngle, sunEnabled }: {
   return (
     <mesh ref={meshRef} geometry={geometry} receiveShadow>
       <meshStandardMaterial
-        color={0xd0ccc0}
-        roughness={0.92}
-        metalness={0.03}
+        color={0xc8c4bc}
+        roughness={0.88}
+        metalness={0.04}
       />
     </mesh>
   );
@@ -462,22 +547,31 @@ function MiniMap({
     for (let z = 0; z < GRID; z++) {
       for (let x = 0; x < GRID; x++) {
         const h = heightMap[z * GRID + x];
-        // Flat ground ~200, depressions get darker smoothly (h is 0 to -depth)
-        const baseV = Math.floor(200 + h * 22);
-        let v = Math.min(210, Math.max(35, baseV));
+        // h ranges ~[-5, +1.5]: bowls dark, flat=165, rims bright
+        // Compute a fake normal-based shading: sample neighbour heights for lighting
+        let dhdx = 0, dhdz = 0;
+        if (x > 0 && x < GRID - 1) dhdx = (heightMap[z * GRID + x + 1] - heightMap[z * GRID + x - 1]) * 0.5;
+        if (z > 0 && z < GRID - 1) dhdz = (heightMap[(z + 1) * GRID + x] - heightMap[(z - 1) * GRID + x]) * 0.5;
 
+        // Sun direction for shading (from upper-left like the reference)
+        let lightDir = { x: -0.6, z: -0.5, y: 1.0 };
         if (sunEnabled) {
           const rad = (sunAngle * Math.PI) / 180;
-          const sx = Math.cos(rad);
-          const sz = Math.sin(rad);
-          const nx = x / GRID;
-          const nz = z / GRID;
-          const dot = nx * sx + nz * sz;
-          const sunFactor = (190 + dot * 65) / 220;
-          v = Math.min(220, Math.floor(v * sunFactor));
+          lightDir = { x: Math.cos(rad), z: Math.sin(rad), y: 1.0 };
         }
+        // Normal ~ (-dhdx, 1, -dhdz) normalized
+        const len = Math.sqrt(dhdx * dhdx + 1 + dhdz * dhdz);
+        const nx2 = -dhdx / len, ny2 = 1 / len, nz2 = -dhdz / len;
+        const llen = Math.sqrt(lightDir.x * lightDir.x + lightDir.y * lightDir.y + lightDir.z * lightDir.z);
+        const dot = nx2 * (lightDir.x / llen) + ny2 * (lightDir.y / llen) + nz2 * (lightDir.z / llen);
+        const shade = Math.max(0.15, dot);
 
-        ctx.fillStyle = `rgb(${v},${v},${Math.floor(v * 0.93)})`;
+        // Base brightness from height (raised rims brighter)
+        const baseV = Math.floor(160 + h * 10);
+        const clamped = Math.min(200, Math.max(30, baseV));
+        const v = Math.min(240, Math.floor(clamped * (0.5 + shade * 1.1)));
+
+        ctx.fillStyle = `rgb(${v},${v},${Math.floor(v * 0.94)})`;
         ctx.fillRect(Math.floor(x * s), Math.floor(z * s), Math.ceil(s) + 1, Math.ceil(s) + 1);
       }
     }
@@ -684,14 +778,21 @@ function Scene({
 
   return (
     <>
-      <ambientLight intensity={0.3} color={0xc0d0ff} />
+      <ambientLight intensity={0.22} color={0xb8c8e8} />
       <directionalLight
-        position={[sunEnabled ? sunX : 50, 80, sunEnabled ? sunZ : 30]}
-        intensity={1.4}
-        color={0xfff5e0}
+        position={[sunEnabled ? sunX : -60, 40, sunEnabled ? sunZ : -50]}
+        intensity={1.8}
+        color={0xfff8f0}
         castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-near={1}
+        shadow-camera-far={600}
+        shadow-camera-left={-120}
+        shadow-camera-right={120}
+        shadow-camera-top={120}
+        shadow-camera-bottom={-120}
       />
-      <directionalLight position={[-30, 40, -30]} intensity={0.2} color={0x8888ff} />
+      <directionalLight position={[60, 20, 60]} intensity={0.15} color={0x9999cc} />
 
       <MoonTerrain heightMap={heightMap} sunAngle={sunAngle} sunEnabled={sunEnabled} />
 
