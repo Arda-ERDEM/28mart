@@ -539,53 +539,50 @@ function MiniMap({
     if (!ctx) return;
     const s = size / GRID;
 
-    // Draw terrain
+    // PASS 1 — Base terrain (fixed, never changes regardless of sun state)
     for (let z = 0; z < GRID; z++) {
       for (let x = 0; x < GRID; x++) {
         const h = heightMap[z * GRID + x];
-        // h ranges ~[-5, +1.5]: bowls dark, flat=165, rims bright
-        // Compute a fake normal-based shading: sample neighbour heights for lighting
-        let dhdx = 0, dhdz = 0;
-        if (x > 0 && x < GRID - 1) dhdx = (heightMap[z * GRID + x + 1] - heightMap[z * GRID + x - 1]) * 0.5;
-        if (z > 0 && z < GRID - 1) dhdz = (heightMap[(z + 1) * GRID + x] - heightMap[(z - 1) * GRID + x]) * 0.5;
-
-        // Sun direction — low on horizon for maximum dramatic shadows
-        // Default sun: from upper-left (45° bearing, 20° elevation)
-        let sunBearing = (-135 * Math.PI) / 180; // upper-left default
-        let sunElevY = 0.35; // low sun elevation = long shadows
-        if (sunEnabled) {
-          sunBearing = (sunAngle * Math.PI) / 180;
-          sunElevY = 0.30; // even lower when user-controlled
-        }
-        const lightDir = {
-          x: Math.cos(sunBearing),
-          z: Math.sin(sunBearing),
-          y: sunElevY,
-        };
-
-        // Normal from height gradient (amplified 3x for sharper rock shadows)
-        const amp = 3.0;
-        const len = Math.sqrt((dhdx * amp) ** 2 + 1 + (dhdz * amp) ** 2);
-        const nx2 = -(dhdx * amp) / len;
-        const ny2 = 1 / len;
-        const nz2 = -(dhdz * amp) / len;
-        const llen = Math.sqrt(lightDir.x ** 2 + lightDir.y ** 2 + lightDir.z ** 2);
-        const dot = nx2 * (lightDir.x / llen) + ny2 * (lightDir.y / llen) + nz2 * (lightDir.z / llen);
-
-        // Heavy shadow: lit side bright, shadow side very dark
-        const shade = sunEnabled
-          ? Math.max(0.04, dot)   // near-black shadows when sun is on
-          : Math.max(0.18, dot);  // gentler in default mode
-
-        // Base brightness from height: deep bowls very dark, rims very bright
-        const baseV = Math.floor(150 + h * 9);
-        const clamped = Math.min(215, Math.max(15, baseV));
-        // Large multiplier range: 0.2x (deep shadow) → 1.6x (full sun)
-        const shadowStr = sunEnabled ? 1.5 : 1.1;
-        const v = Math.min(248, Math.floor(clamped * (0.20 + shade * shadowStr)));
-
+        // Height only: deep bowls dark, flat mid-grey, rims bright
+        const baseV = Math.floor(155 + h * 9);
+        const v = Math.min(215, Math.max(18, baseV));
         ctx.fillStyle = `rgb(${v},${v},${Math.floor(v * 0.94)})`;
         ctx.fillRect(Math.floor(x * s), Math.floor(z * s), Math.ceil(s) + 1, Math.ceil(s) + 1);
+      }
+    }
+
+    // PASS 2 — Sun shadow overlay (only when sunEnabled=true)
+    // Darkens/blackens areas facing away from the sun without changing terrain shape
+    if (sunEnabled) {
+      const rad = (sunAngle * Math.PI) / 180;
+      // Low-angle sun on horizon → long dramatic shadows
+      const lightDir = { x: Math.cos(rad), z: Math.sin(rad), y: 0.28 };
+      const llen = Math.sqrt(lightDir.x ** 2 + lightDir.y ** 2 + lightDir.z ** 2);
+
+      for (let z = 0; z < GRID; z++) {
+        for (let x = 0; x < GRID; x++) {
+          // Compute surface normal from height gradient
+          let dhdx = 0, dhdz = 0;
+          if (x > 0 && x < GRID - 1) dhdx = (heightMap[z * GRID + x + 1] - heightMap[z * GRID + x - 1]) * 0.5;
+          if (z > 0 && z < GRID - 1) dhdz = (heightMap[(z + 1) * GRID + x] - heightMap[(z - 1) * GRID + x]) * 0.5;
+
+          const amp = 3.5;
+          const nlen = Math.sqrt((dhdx * amp) ** 2 + 1 + (dhdz * amp) ** 2);
+          const nx2 = -(dhdx * amp) / nlen;
+          const ny2 = 1 / nlen;
+          const nz2 = -(dhdz * amp) / nlen;
+          const dot = nx2 * (lightDir.x / llen) + ny2 * (lightDir.y / llen) + nz2 * (lightDir.z / llen);
+
+          // Shadow factor: 0 = fully lit, 1 = fully shadowed
+          // Areas facing away from sun (dot < 0) get darkened
+          const shadowFactor = Math.max(0, -dot * 2.2);
+          if (shadowFactor < 0.02) continue; // skip fully lit pixels
+
+          // Overlay: semi-transparent black on shadowed faces
+          const alpha = Math.min(0.88, shadowFactor * 0.95);
+          ctx.fillStyle = `rgba(0,0,0,${alpha.toFixed(3)})`;
+          ctx.fillRect(Math.floor(x * s), Math.floor(z * s), Math.ceil(s) + 1, Math.ceil(s) + 1);
+        }
       }
     }
 
