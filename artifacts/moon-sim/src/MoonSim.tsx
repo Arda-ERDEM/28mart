@@ -23,24 +23,16 @@ const SCALE = 2.0;
 const HALF = (GRID * SCALE) / 2;
 
 const CRATER_DEFS = [
-  { cx: 12, cz: 10, r: 9,  depth: 3.2 },
-  { cx: 38, cz: 20, r: 13, depth: 4.5 },
-  { cx: 60, cz: 8,  r: 8,  depth: 2.8 },
-  { cx: 18, cz: 48, r: 11, depth: 3.6 },
-  { cx: 62, cz: 42, r: 12, depth: 4.0 },
-  { cx: 42, cz: 62, r: 9,  depth: 3.0 },
-  { cx: 8,  cz: 68, r: 7,  depth: 2.4 },
-  { cx: 70, cz: 65, r: 10, depth: 3.4 },
-  { cx: 50, cz: 33, r: 8,  depth: 2.8 },
-  { cx: 24, cz: 32, r: 7,  depth: 2.6 },
-  { cx: 67, cz: 18, r: 6,  depth: 2.2 },
-  { cx: 44, cz: 53, r: 8,  depth: 2.7 },
-  { cx: 28, cz: 13, r: 5,  depth: 1.8 },
-  { cx: 73, cz: 33, r: 7,  depth: 2.4 },
-  { cx: 6,  cz: 33, r: 6,  depth: 2.0 },
-  { cx: 55, cz: 73, r: 8,  depth: 2.6 },
-  { cx: 32, cz: 58, r: 6,  depth: 2.0 },
-  { cx: 75, cz: 52, r: 5,  depth: 1.7 },
+  { cx: 14, cz: 12, r: 10, depth: 3.5 },
+  { cx: 55, cz: 10, r: 8,  depth: 2.8 },
+  { cx: 20, cz: 50, r: 12, depth: 4.0 },
+  { cx: 65, cz: 42, r: 11, depth: 3.6 },
+  { cx: 42, cz: 65, r: 9,  depth: 3.0 },
+  { cx: 72, cz: 70, r: 8,  depth: 2.6 },
+  { cx: 48, cz: 32, r: 7,  depth: 2.4 },
+  { cx: 30, cz: 72, r: 6,  depth: 2.0 },
+  { cx: 70, cz: 22, r: 7,  depth: 2.5 },
+  { cx: 8,  cz: 60, r: 6,  depth: 1.9 },
 ];
 
 // A* pathfinding
@@ -182,25 +174,13 @@ function aStar(
   return fallback;
 }
 
-// Build height map + crater mask
-// Returns the height contribution of a single impact crater at normalized radius nr.
-// Classic lunar crater profile: bowl floor → steep wall → raised rim → ejecta blanket
-function craterHeight(nr: number, depth: number): number {
-  const rimH = depth * 0.18; // rim peak height above flat ground
-  if (nr <= 0.55) {
-    // Flat bowl floor with slight central dome
-    return -depth + depth * 0.15 * (nr / 0.55) * (nr / 0.55);
-  } else if (nr <= 1.0) {
-    // Wall: smooth bezier from floor edge to rim peak
-    const t = (nr - 0.55) / 0.45;
-    const floorH = -depth + depth * 0.15;
-    return floorH + (rimH - floorH) * (t * t * (3 - 2 * t)); // smoothstep
-  } else if (nr <= 1.6) {
-    // Ejecta blanket: rim drops back to zero
-    const t = (nr - 1.0) / 0.6;
-    return rimH * (1 - t) * (1 - t);
-  }
-  return 0;
+// Pure smooth Gaussian depression — craters sink downward (-y) only, no raised rims.
+// sigma controls the spread of the bowl relative to radius r.
+function craterHeight(distFromCenter: number, r: number, depth: number): number {
+  // Gaussian: perfectly smooth, fades naturally to 0 far from center
+  const sigma = r * 0.52;
+  const gaussian = Math.exp(-(distFromCenter * distFromCenter) / (2 * sigma * sigma));
+  return -depth * gaussian;
 }
 
 function buildTerrain() {
@@ -216,25 +196,35 @@ function buildTerrain() {
         const dx = x - c.cx;
         const dz = z - c.cz;
         const dist = Math.sqrt(dx * dx + dz * dz);
+        // Accumulate depressions — deepest point wins (most negative)
+        const ch = craterHeight(dist, c.r, c.depth);
+        if (ch < h) h = ch;
+        // Pathfinding mask: penalise cells near crater centre
         const nr = dist / c.r;
-        if (nr < 1.7) {
-          const ch = craterHeight(nr, c.depth);
-          // Blend: use the most prominent feature (deepest crater wins at center, tallest rim wins at rim)
-          if (ch < 0) {
-            h = Math.min(h, ch);
-          } else {
-            h = Math.max(h, ch);
-          }
-          // Crater mask: penalize bowl + rim for pathfinding
-          if (nr <= 1.1) {
-            cm = Math.max(cm, Math.max(0, 1.1 - nr));
-          }
+        if (nr < 1.0) {
+          cm = Math.max(cm, 1.0 - nr);
         }
       }
       heightMap[z * size + x] = h;
       craterMask[z * size + x] = cm;
     }
   }
+
+  // Smooth the height map with a simple box blur (3-pass) for extra-soft transitions
+  for (let pass = 0; pass < 3; pass++) {
+    const tmp = new Float32Array(heightMap);
+    for (let z = 1; z < size - 1; z++) {
+      for (let x = 1; x < size - 1; x++) {
+        const avg = (
+          tmp[(z - 1) * size + x] + tmp[(z + 1) * size + x] +
+          tmp[z * size + x - 1] + tmp[z * size + x + 1] +
+          tmp[z * size + x] * 2
+        ) / 6;
+        heightMap[z * size + x] = avg;
+      }
+    }
+  }
+
   return { heightMap, craterMask };
 }
 
@@ -278,9 +268,9 @@ function MoonTerrain({ heightMap, sunAngle, sunEnabled }: {
   return (
     <mesh ref={meshRef} geometry={geometry} receiveShadow>
       <meshStandardMaterial
-        color={0xc8c0b0}
-        roughness={0.95}
-        metalness={0.02}
+        color={0xd0ccc0}
+        roughness={0.92}
+        metalness={0.03}
       />
     </mesh>
   );
@@ -472,9 +462,9 @@ function MiniMap({
     for (let z = 0; z < GRID; z++) {
       for (let x = 0; x < GRID; x++) {
         const h = heightMap[z * GRID + x];
-        // Map height to brightness: deep bowl=dark, flat ground=medium, raised rim=bright
-        const baseV = Math.floor(148 + h * 16);
-        let v = Math.min(240, Math.max(40, baseV));
+        // Flat ground ~200, depressions get darker smoothly (h is 0 to -depth)
+        const baseV = Math.floor(200 + h * 22);
+        let v = Math.min(210, Math.max(35, baseV));
 
         if (sunEnabled) {
           const rad = (sunAngle * Math.PI) / 180;
@@ -483,12 +473,12 @@ function MiniMap({
           const nx = x / GRID;
           const nz = z / GRID;
           const dot = nx * sx + nz * sz;
-          const sunFactor = (180 + dot * 75) / 220;
-          v = Math.min(255, Math.floor(v * sunFactor));
+          const sunFactor = (190 + dot * 65) / 220;
+          v = Math.min(220, Math.floor(v * sunFactor));
         }
 
-        ctx.fillStyle = `rgb(${v},${v},${Math.floor(v * 0.91)})`;
-        ctx.fillRect(x * s, z * s, s + 0.5, s + 0.5);
+        ctx.fillStyle = `rgb(${v},${v},${Math.floor(v * 0.93)})`;
+        ctx.fillRect(Math.floor(x * s), Math.floor(z * s), Math.ceil(s) + 1, Math.ceil(s) + 1);
       }
     }
 
