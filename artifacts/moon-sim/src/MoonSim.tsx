@@ -22,55 +22,24 @@ const GRID = 80;
 const SCALE = 2.0;
 const HALF = (GRID * SCALE) / 2;
 
-// Large craters (prominent raised rims)
+// 5 large very deep craters — pushed to edges/corners leaving the middle open
 const LARGE_CRATERS = [
-  { cx: 10, cz: 8,  r: 16, depth: 4.0 },
-  { cx: 72, cz: 6,  r: 14, depth: 3.6 },
-  { cx: 38, cz: 44, r: 18, depth: 4.8 },
-  { cx: 72, cz: 60, r: 15, depth: 4.0 },
-  { cx: 8,  cz: 68, r: 13, depth: 3.4 },
-  { cx: 55, cz: 78, r: 14, depth: 3.8 },
+  { cx: 9,  cz: 9,  r: 14, depth: 8.5 },
+  { cx: 71, cz: 7,  r: 13, depth: 7.8 },
+  { cx: 72, cz: 68, r: 15, depth: 9.0 },
+  { cx: 8,  cz: 72, r: 12, depth: 7.5 },
+  { cx: 40, cz: 72, r: 11, depth: 7.2 },
 ];
 
-// Medium craters
+// 4 medium deep craters in middle zone — but well separated
 const MEDIUM_CRATERS = [
-  { cx: 28, cz: 20, r: 8, depth: 2.4 },
-  { cx: 60, cz: 28, r: 7, depth: 2.1 },
-  { cx: 18, cz: 38, r: 9, depth: 2.6 },
-  { cx: 50, cz: 18, r: 7, depth: 2.0 },
-  { cx: 64, cz: 48, r: 8, depth: 2.3 },
-  { cx: 30, cz: 60, r: 7, depth: 2.1 },
-  { cx: 76, cz: 36, r: 6, depth: 1.9 },
-  { cx: 44, cz: 30, r: 6, depth: 1.8 },
-  { cx: 20, cz: 78, r: 7, depth: 2.0 },
-  { cx: 52, cz: 54, r: 6, depth: 1.7 },
+  { cx: 62, cz: 36, r: 9, depth: 5.5 },
+  { cx: 22, cz: 42, r: 8, depth: 5.0 },
+  { cx: 44, cz: 22, r: 7, depth: 4.5 },
+  { cx: 55, cz: 55, r: 8, depth: 5.2 },
 ];
 
-// Small pockmarks
-const SMALL_CRATERS = [
-  { cx: 6,  cz: 22, r: 3, depth: 1.0 },
-  { cx: 22, cz: 10, r: 3, depth: 0.9 },
-  { cx: 40, cz: 14, r: 4, depth: 1.1 },
-  { cx: 68, cz: 18, r: 3, depth: 0.9 },
-  { cx: 44, cz: 56, r: 4, depth: 1.2 },
-  { cx: 16, cz: 52, r: 3, depth: 1.0 },
-  { cx: 58, cz: 64, r: 3, depth: 0.8 },
-  { cx: 36, cz: 70, r: 4, depth: 1.1 },
-  { cx: 76, cz: 74, r: 3, depth: 0.9 },
-  { cx: 62, cz: 74, r: 3, depth: 0.8 },
-  { cx: 34, cz: 36, r: 3, depth: 0.9 },
-  { cx: 56, cz: 40, r: 4, depth: 1.0 },
-  { cx: 14, cz: 28, r: 3, depth: 0.8 },
-  { cx: 74, cz: 48, r: 3, depth: 0.9 },
-  { cx: 26, cz: 46, r: 3, depth: 0.8 },
-  { cx: 46, cz: 68, r: 3, depth: 0.9 },
-  { cx: 8,  cz: 44, r: 3, depth: 0.8 },
-  { cx: 68, cz: 32, r: 3, depth: 0.9 },
-  { cx: 32, cz: 4,  r: 3, depth: 0.9 },
-  { cx: 54, cz: 6,  r: 3, depth: 0.8 },
-];
-
-const CRATER_DEFS = [...LARGE_CRATERS, ...MEDIUM_CRATERS, ...SMALL_CRATERS];
+const CRATER_DEFS = [...LARGE_CRATERS, ...MEDIUM_CRATERS];
 
 // A* pathfinding
 function heuristic(a: [number, number], b: [number, number]): number {
@@ -235,20 +204,20 @@ function valueNoise(x: number, z: number, scale: number, seed: number): number {
   return (v00 * (1 - ux) + v10 * ux) * (1 - uz) + (v01 * (1 - ux) + v11 * ux) * uz;
 }
 
-// Classic lunar crater profile: bowl + raised rim + ejecta blanket
+// Classic lunar crater profile: deep bowl + tall raised rim + ejecta blanket
 function craterProfileHeight(nr: number, depth: number): number {
-  const rimH = depth * 0.22;
-  if (nr <= 0.5) {
-    // Bowl floor: smooth flat bottom
-    return -(depth * (1.0 - nr * 0.3));
+  const rimH = depth * 0.28;   // tall, prominent rim
+  if (nr <= 0.55) {
+    // Very deep flat-ish bowl floor
+    return -(depth * (1.0 - nr * 0.18));
   } else if (nr <= 1.0) {
-    // Wall rising to rim peak
-    const t = (nr - 0.5) / 0.5;
+    // Steep wall climbing sharply to rim peak
+    const t = (nr - 0.55) / 0.45;
     const sm = t * t * (3 - 2 * t);
-    return -depth * (1.0 - 0.15) + (rimH + depth * 0.85) * sm;
-  } else if (nr <= 1.8) {
-    // Ejecta: rim drops smoothly to flat
-    const t = (nr - 1.0) / 0.8;
+    return -depth * (1.0 - 0.12) + (rimH + depth * 0.88) * sm;
+  } else if (nr <= 2.0) {
+    // Ejecta blanket: rim fades smoothly out
+    const t = (nr - 1.0) / 1.0;
     const sm = 1.0 - t * t * (3 - 2 * t);
     return rimH * sm;
   }
@@ -264,14 +233,17 @@ function buildTerrain() {
     for (let x = 0; x < size; x++) {
       let h = 0;
 
-      // Layer 1: large-scale surface undulation
-      h += valueNoise(x, z, 30, 7) * 0.6 - 0.3;
+      // Layer 1: broad gentle undulation — gives landscape shape
+      h += (valueNoise(x, z, 28, 3) - 0.5) * 0.8;
 
-      // Layer 2: medium bumps (the rough pebbly texture in the reference)
-      h += valueNoise(x, z, 8, 17) * 0.35 - 0.175;
+      // Layer 2: medium rocky bumps — the main surface roughness
+      h += (valueNoise(x, z, 9, 11) - 0.5) * 0.65;
 
-      // Layer 3: fine micro-roughness
-      h += valueNoise(x, z, 3, 41) * 0.12 - 0.06;
+      // Layer 3: small stones & pebbles scattered on paths
+      h += (valueNoise(x, z, 4, 23) - 0.5) * 0.28;
+
+      // Layer 4: finest grit / micro-roughness
+      h += (valueNoise(x, z, 2, 37) - 0.5) * 0.10;
 
       let cm = 0;
 
@@ -281,15 +253,17 @@ function buildTerrain() {
         const dist = Math.sqrt(dx * dx + dz * dz);
         const nr = dist / c.r;
 
-        if (nr < 1.85) {
+        if (nr < 2.05) {
           const ch = craterProfileHeight(nr, c.depth);
-          // Blend: craters dominate over noise
-          const blend = Math.max(0, 1 - Math.max(0, nr - 1.5) / 0.35);
-          h = h * (1 - blend) + (h + ch) * blend;
+          // Hard-blend inside crater: crater shape takes full control inside 1.4r
+          const blend = nr < 1.4
+            ? 1.0
+            : Math.max(0, 1 - (nr - 1.4) / 0.65);
+          h = h * (1 - blend) + (ch) * blend;
 
-          // Pathfinding mask: penalise bowl + steep rim
-          if (nr < 1.1) {
-            cm = Math.max(cm, Math.max(0, 1.1 - nr));
+          // Pathfinding mask — block crater bowl and steep inner wall
+          if (nr < 1.05) {
+            cm = Math.max(cm, 1.05 - nr);
           }
         }
       }
@@ -299,14 +273,14 @@ function buildTerrain() {
     }
   }
 
-  // One smooth pass to soften the very finest noise
+  // Single gentle smoothing pass — preserves rocky feel but removes spikes
   const tmp = new Float32Array(heightMap);
   for (let z = 1; z < size - 1; z++) {
     for (let x = 1; x < size - 1; x++) {
       heightMap[z * size + x] =
-        tmp[z * size + x] * 0.5 +
+        tmp[z * size + x] * 0.55 +
         (tmp[(z - 1) * size + x] + tmp[(z + 1) * size + x] +
-         tmp[z * size + x - 1] + tmp[z * size + x + 1]) * 0.125;
+         tmp[z * size + x - 1] + tmp[z * size + x + 1]) * 0.1125;
     }
   }
 
@@ -566,10 +540,11 @@ function MiniMap({
         const dot = nx2 * (lightDir.x / llen) + ny2 * (lightDir.y / llen) + nz2 * (lightDir.z / llen);
         const shade = Math.max(0.15, dot);
 
-        // Base brightness from height (raised rims brighter)
-        const baseV = Math.floor(160 + h * 10);
-        const clamped = Math.min(200, Math.max(30, baseV));
-        const v = Math.min(240, Math.floor(clamped * (0.5 + shade * 1.1)));
+        // Base brightness from height: rims bright, bowls very dark, flat mid-grey
+        // h range: roughly -9 (deep bowl) to +2.5 (rim peak)
+        const baseV = Math.floor(155 + h * 8);
+        const clamped = Math.min(210, Math.max(18, baseV));
+        const v = Math.min(245, Math.floor(clamped * (0.45 + shade * 1.2)));
 
         ctx.fillStyle = `rgb(${v},${v},${Math.floor(v * 0.94)})`;
         ctx.fillRect(Math.floor(x * s), Math.floor(z * s), Math.ceil(s) + 1, Math.ceil(s) + 1);
