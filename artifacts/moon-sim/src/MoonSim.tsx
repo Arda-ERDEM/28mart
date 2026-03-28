@@ -284,6 +284,28 @@ function buildTerrain() {
     }
   }
 
+  // +10% gravel layer — scattered rocks on flat open ground only
+  // Only applied where craterMask=0 (away from craters)
+  for (let z = 0; z < size; z++) {
+    for (let x = 0; x < size; x++) {
+      const cm = craterMask[z * size + x];
+      if (cm > 0.05) continue; // skip crater zones
+
+      // Sharp-peaked gravel: abs(noise - 0.5) > threshold creates isolated bumps
+      const g1 = valueNoise(x, z, 1.8, 59);
+      const g2 = valueNoise(x, z, 1.2, 97);
+      const g3 = valueNoise(x, z, 2.5, 113);
+
+      // Only positive spikes (rocks sticking UP), no pits
+      const gravel =
+        Math.max(0, g1 - 0.62) * 1.8 +
+        Math.max(0, g2 - 0.65) * 1.4 +
+        Math.max(0, g3 - 0.60) * 1.2;
+
+      heightMap[z * size + x] += gravel * 0.55;
+    }
+  }
+
   return { heightMap, craterMask };
 }
 
@@ -527,24 +549,40 @@ function MiniMap({
         if (x > 0 && x < GRID - 1) dhdx = (heightMap[z * GRID + x + 1] - heightMap[z * GRID + x - 1]) * 0.5;
         if (z > 0 && z < GRID - 1) dhdz = (heightMap[(z + 1) * GRID + x] - heightMap[(z - 1) * GRID + x]) * 0.5;
 
-        // Sun direction for shading (from upper-left like the reference)
-        let lightDir = { x: -0.6, z: -0.5, y: 1.0 };
+        // Sun direction — low on horizon for maximum dramatic shadows
+        // Default sun: from upper-left (45° bearing, 20° elevation)
+        let sunBearing = (-135 * Math.PI) / 180; // upper-left default
+        let sunElevY = 0.35; // low sun elevation = long shadows
         if (sunEnabled) {
-          const rad = (sunAngle * Math.PI) / 180;
-          lightDir = { x: Math.cos(rad), z: Math.sin(rad), y: 1.0 };
+          sunBearing = (sunAngle * Math.PI) / 180;
+          sunElevY = 0.30; // even lower when user-controlled
         }
-        // Normal ~ (-dhdx, 1, -dhdz) normalized
-        const len = Math.sqrt(dhdx * dhdx + 1 + dhdz * dhdz);
-        const nx2 = -dhdx / len, ny2 = 1 / len, nz2 = -dhdz / len;
-        const llen = Math.sqrt(lightDir.x * lightDir.x + lightDir.y * lightDir.y + lightDir.z * lightDir.z);
-        const dot = nx2 * (lightDir.x / llen) + ny2 * (lightDir.y / llen) + nz2 * (lightDir.z / llen);
-        const shade = Math.max(0.15, dot);
+        const lightDir = {
+          x: Math.cos(sunBearing),
+          z: Math.sin(sunBearing),
+          y: sunElevY,
+        };
 
-        // Base brightness from height: rims bright, bowls very dark, flat mid-grey
-        // h range: roughly -9 (deep bowl) to +2.5 (rim peak)
-        const baseV = Math.floor(155 + h * 8);
-        const clamped = Math.min(210, Math.max(18, baseV));
-        const v = Math.min(245, Math.floor(clamped * (0.45 + shade * 1.2)));
+        // Normal from height gradient (amplified 3x for sharper rock shadows)
+        const amp = 3.0;
+        const len = Math.sqrt((dhdx * amp) ** 2 + 1 + (dhdz * amp) ** 2);
+        const nx2 = -(dhdx * amp) / len;
+        const ny2 = 1 / len;
+        const nz2 = -(dhdz * amp) / len;
+        const llen = Math.sqrt(lightDir.x ** 2 + lightDir.y ** 2 + lightDir.z ** 2);
+        const dot = nx2 * (lightDir.x / llen) + ny2 * (lightDir.y / llen) + nz2 * (lightDir.z / llen);
+
+        // Heavy shadow: lit side bright, shadow side very dark
+        const shade = sunEnabled
+          ? Math.max(0.04, dot)   // near-black shadows when sun is on
+          : Math.max(0.18, dot);  // gentler in default mode
+
+        // Base brightness from height: deep bowls very dark, rims very bright
+        const baseV = Math.floor(150 + h * 9);
+        const clamped = Math.min(215, Math.max(15, baseV));
+        // Large multiplier range: 0.2x (deep shadow) → 1.6x (full sun)
+        const shadowStr = sunEnabled ? 1.5 : 1.1;
+        const v = Math.min(248, Math.floor(clamped * (0.20 + shade * shadowStr)));
 
         ctx.fillStyle = `rgb(${v},${v},${Math.floor(v * 0.94)})`;
         ctx.fillRect(Math.floor(x * s), Math.floor(z * s), Math.ceil(s) + 1, Math.ceil(s) + 1);
@@ -753,11 +791,11 @@ function Scene({
 
   return (
     <>
-      <ambientLight intensity={0.22} color={0xb8c8e8} />
+      <ambientLight intensity={0.12} color={0xb0bcd8} />
       <directionalLight
-        position={[sunEnabled ? sunX : -60, 40, sunEnabled ? sunZ : -50]}
-        intensity={1.8}
-        color={0xfff8f0}
+        position={[sunEnabled ? sunX : -60, 25, sunEnabled ? sunZ : -50]}
+        intensity={2.2}
+        color={0xfff6e8}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-near={1}
