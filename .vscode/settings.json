@@ -1,0 +1,8 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "/^pnpm --filter @workspace/moon-sim run dev$/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
+    }
+}

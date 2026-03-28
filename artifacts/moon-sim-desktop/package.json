@@ -1,0 +1,38 @@
+{
+  "name": "@workspace/moon-sim-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "build:web": "node ./build-web.cjs",
+    "start": "electron .",
+    "dist": "pnpm run build:web && electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^37.6.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.moonrouteplanner.desktop",
+    "productName": "Moon Route Planner",
+    "files": [
+      "main.cjs",
+      "app/**/*"
+    ],
+    "directories": {
+      "output": "../../release"
+    },
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "MoonRoutePlanner-${version}.exe"
+    }
+  }
+}

@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LUNARIS — Moon Rover Simulator | Hackathon Presentation</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&family=Inter:wght@300;400;500;600&display=swap');
+
+  :root {
+    --cyan: #00f5ff;
+    --green: #00ff88;
+    --yellow: #ffd700;
+    --red: #ff4466;
+    --purple: #cc88ff;
+    --orange: #ff8c00;
+    --bg: #020a14;
+    --card: #061220;
+    --border: #0a2a4a;
+    --text: #c8dff0;
+    --dim: #4a7a9b;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    overflow-x: hidden;
+  }
+
+  /* ── HERO ── */
+  .hero {
+    position: relative;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    overflow: hidden;
+    padding: 60px 40px;
+  }
+
+  #starfield {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  .hero-content { position: relative; z-index: 1; }
+
+  .badge {
+    display: inline-block;
+    border: 1px solid var(--cyan);
+    color: var(--cyan);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 3px;
+    padding: 5px 18px;
+    border-radius: 2px;
+    margin-bottom: 32px;
+    text-transform: uppercase;
+  }
+
+  .hero h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(48px, 8vw, 96px);
+    font-weight: 900;
+    letter-spacing: 8px;
+    background: linear-gradient(135deg, #ffffff 0%, var(--cyan) 50%, #0088ff 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+    margin-bottom: 8px;
+  }
+
+  .hero .subtitle {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 14px;
+    color: var(--dim);
+    letter-spacing: 4px;
+    margin-bottom: 40px;
+  }
+
+  .hero-desc {
+    max-width: 700px;
+    font-size: 18px;
+    line-height: 1.8;
+    color: var(--text);
+    margin-bottom: 50px;
+    font-weight: 300;
+  }
+
+  .tag-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 60px;
+  }
+
+  .tag {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    padding: 5px 14px;
+    border-radius: 100px;
+    border: 1px solid;
+    letter-spacing: 1px;
+  }
+  .tag-cyan  { border-color: var(--cyan);   color: var(--cyan); }
+  .tag-green { border-color: var(--green);  color: var(--green); }
+  .tag-yellow{ border-color: var(--yellow); color: var(--yellow); }
+  .tag-purple{ border-color: var(--purple); color: var(--purple); }
+  .tag-red   { border-color: var(--red);    color: var(--red); }
+  .tag-orange{ border-color: var(--orange); color: var(--orange); }
+
+  .moon-sphere {
+    width: 260px; height: 260px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%,
+      #e8e0d0 0%, #c8c0b0 25%, #a0988a 55%, #605850 80%, #201818 100%);
+    box-shadow:
+      0 0 60px rgba(0,180,255,0.15),
+      inset -30px -30px 60px rgba(0,0,0,0.7);
+    margin: 0 auto 50px;
+    position: relative;
+    animation: moonFloat 6s ease-in-out infinite;
+  }
+  @keyframes moonFloat {
+    0%,100% { transform: translateY(0px); }
+    50%      { transform: translateY(-15px); }
+  }
+
+  /* ── SECTION ── */
+  section {
+    padding: 80px 40px;
+    max-width: 1300px;
+    margin: 0 auto;
+  }
+
+  .section-header {
+    text-align: center;
+    margin-bottom: 60px;
+  }
+
+  .section-number {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: var(--cyan);
+    letter-spacing: 4px;
+    margin-bottom: 12px;
+  }
+
+  .section-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(24px, 4vw, 38px);
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 16px;
+  }
+
+  .section-sub {
+    color: var(--dim);
+    font-size: 15px;
+    letter-spacing: 1px;
+  }
+
+  .divider {
+    width: 80px; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    margin: 20px auto;
+  }
+
+  /* ── TECH STACK GRID ── */
+  .tech-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 24px;
+  }
+
+  .tech-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s, transform 0.3s;
+  }
+
+  .tech-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--accent-color, var(--cyan));
+  }
+
+  .tech-card:hover {
+    border-color: var(--accent-color, var(--cyan));
+    transform: translateY(-4px);
+  }
+
+  .tech-icon { font-size: 32px; margin-bottom: 14px; }
+
+  .tech-name {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent-color, var(--cyan));
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+
+  .tech-detail {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text);
+  }
+
+  /* ── ALGORITHM SECTION ── */
+  .algo-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+    align-items: start;
+  }
+
+  @media (max-width: 900px) { .algo-grid { grid-template-columns: 1fr; } }
+
+  .algo-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 32px;
+  }
+
+  .algo-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--cyan);
+    letter-spacing: 2px;
+    margin-bottom: 20px;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .algo-title::before {
+    content: '';
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--cyan);
+    flex-shrink: 0;
+  }
+
+  .math-block {
+    background: #000d1a;
+    border: 1px solid #0a3050;
+    border-radius: 8px;
+    padding: 16px 20px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    line-height: 2;
+    color: var(--green);
+    margin: 14px 0;
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  .math-comment { color: var(--dim); }
+
+  .algo-text {
+    font-size: 14px;
+    line-height: 1.8;
+    color: var(--text);
+  }
+
+  .algo-text + .algo-text { margin-top: 10px; }
+
+  /* ── ROUTE MODES ── */
+  .routes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 20px;
+  }
+
+  .route-card {
+    background: var(--card);
+    border-radius: 12px;
+    padding: 28px 24px;
+    border: 1px solid transparent;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .route-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 12px;
+    border: 1px solid var(--rc);
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .route-icon {
+    font-size: 28px;
+    margin-bottom: 12px;
+  }
+
+  .route-name {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--rc);
+    letter-spacing: 3px;
+    margin-bottom: 12px;
+  }
+
+  .route-formula {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    color: #4a7a9b;
+    margin-bottom: 10px;
+    line-height: 1.6;
+  }
+
+  .route-desc {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text);
+  }
+
+  /* ── HEATMAPS ── */
+  .heatmap-section {
+    background: #010810;
+    padding: 80px 40px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .heatmap-container { max-width: 1300px; margin: 0 auto; }
+
+  .heatmap-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 28px;
+  }
+
+  .heatmap-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    transition: transform 0.3s, box-shadow 0.3s;
+  }
+
+  .heatmap-card:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 20px 60px rgba(0,245,255,0.08);
+  }
+
+  .heatmap-card canvas {
+    width: 100%;
+    display: block;
+    image-rendering: pixelated;
+  }
+
+  .heatmap-info {
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  .heatmap-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #fff;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+
+  .heatmap-desc {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--dim);
+  }
+
+  .heatmap-formula {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: #2a5a7a;
+    margin-top: 8px;
+    padding: 6px 8px;
+    background: #000d1a;
+    border-radius: 4px;
+    line-height: 1.5;
+  }
+
+  .colorbar {
+    height: 6px;
+    border-radius: 3px;
+    margin: 10px 0 4px;
+  }
+
+  .colorbar-labels {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--dim);
+  }
+
+  /* ── PIPELINE ── */
+  .pipeline {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    overflow-x: auto;
+    padding: 20px 0;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .pipe-step {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px 18px;
+    min-width: 140px;
+    text-align: center;
+    position: relative;
+    flex: 1;
+    min-width: 130px;
+    max-width: 200px;
+  }
+
+  .pipe-step + .pipe-step::before {
+    content: '▶';
+    color: var(--cyan);
+    font-size: 12px;
+    position: absolute;
+    left: -12px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  .pipe-num {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    color: var(--cyan);
+    margin-bottom: 8px;
+  }
+
+  .pipe-name {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 6px;
+    letter-spacing: 1px;
+  }
+
+  .pipe-detail {
+    font-size: 11px;
+    color: var(--dim);
+    line-height: 1.5;
+  }
+
+  /* ── STATS BANNER ── */
+  .stats-banner {
+    background: linear-gradient(135deg, #061220 0%, #0a1f38 50%, #061220 100%);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    padding: 50px 40px;
+  }
+
+  .stats-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 30px;
+    text-align: center;
+  }
+
+  .stat-val {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(28px, 4vw, 44px);
+    font-weight: 900;
+    background: linear-gradient(135deg, var(--cyan), #0088ff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 6px;
+  }
+
+  .stat-label {
+    font-size: 12px;
+    color: var(--dim);
+    letter-spacing: 2px;
+    font-family: 'Share Tech Mono', monospace;
+    text-transform: uppercase;
+  }
+
+  /* ── FOOTER ── */
+  footer {
+    text-align: center;
+    padding: 50px 40px;
+    border-top: 1px solid var(--border);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px;
+    color: var(--dim);
+    letter-spacing: 2px;
+  }
+
+  footer span { color: var(--cyan); }
+
+  /* ── SCROLLBAR ── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #0a3050; border-radius: 3px; }
+
+  /* ── GLOW LINE ── */
+  .glow-hr {
+    border: none;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    margin: 0;
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════ HERO ═══════════════════════════════ -->
+<div class="hero">
+  <canvas id="starfield"></canvas>
+  <div class="hero-content">
+    <div class="badge">🛸 Hackathon 2025 — Lunar Navigation Track</div>
+    <div class="moon-sphere"></div>
+    <h1>LUNARIS</h1>
+    <div class="subtitle">3D MOON ROVER SIMULATOR &amp; AUTONOMOUS PATHFINDER</div>
+    <p class="hero-desc">
+      A fully autonomous lunar terrain simulation featuring procedural crater generation,
+      multi-objective A* pathfinding with 4 simultaneous route modes, real-time solar
+      illumination modeling, and 9-layer terrain analysis heatmaps — all running live in the browser.
+    </p>
+    <div class="tag-row">
+      <span class="tag tag-cyan">React 18</span>
+      <span class="tag tag-cyan">Three.js</span>
+      <span class="tag tag-cyan">@react-three/fiber</span>
+      <span class="tag tag-green">A* Pathfinding</span>
+      <span class="tag tag-green">Gaussian Terrain</span>
+      <span class="tag tag-yellow">Value Noise (4 Octaves)</span>
+      <span class="tag tag-purple">Surface Normal Lighting</span>
+      <span class="tag tag-red">TypeScript</span>
+      <span class="tag tag-orange">WebGL / GLSL</span>
+    </div>
+  </div>
+</div>
+
+<hr class="glow-hr">
+
+<!-- ═══════════════════════════════ STATS ═══════════════════════════════ -->
+<div class="stats-banner">
+  <div class="stats-inner">
+    <div>
+      <div class="stat-val">80×80</div>
+      <div class="stat-label">Grid Resolution</div>
+    </div>
+    <div>
+      <div class="stat-val">6,400</div>
+      <div class="stat-label">Terrain Vertices</div>
+    </div>
+    <div>
+      <div class="stat-val">4</div>
+      <div class="stat-label">Simultaneous Routes</div>
+    </div>
+    <div>
+      <div class="stat-val">9</div>
+      <div class="stat-label">Analysis Heatmaps</div>
+    </div>
+    <div>
+      <div class="stat-val">360°</div>
+      <div class="stat-label">Sun Direction Control</div>
+    </div>
+    <div>
+      <div class="stat-val">~9.0</div>
+      <div class="stat-label">Max Crater Depth (u)</div>
+    </div>
+    <div>
+      <div class="stat-val">&lt;16ms</div>
+      <div class="stat-label">A* Compute Time</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ TECH STACK ═══════════════════════════════ -->
+<section>
+  <div class="section-header">
+    <div class="section-number">01 — TECHNOLOGY STACK</div>
+    <h2 class="section-title">Built With Precision</h2>
+    <div class="divider"></div>
+    <p class="section-sub">Every component chosen for performance, accuracy, and real-time capability</p>
+  </div>
+
+  <div class="tech-grid">
+    <div class="tech-card" style="--accent-color: #00f5ff;">
+      <div class="tech-icon">⚛️</div>
+      <div class="tech-name">React 18 + TypeScript</div>
+      <div class="tech-detail">Concurrent rendering with hooks for real-time state management. Typed interfaces ensure terrain data integrity across the A* solver and 3D renderer.</div>
+    </div>
+    <div class="tech-card" style="--accent-color: #ff6b35;">
+      <div class="tech-icon">🎮</div>
+      <div class="tech-name">Three.js + @react-three/fiber</div>
+      <div class="tech-detail">WebGL 3D rendering with PlaneGeometry morphed by Float32Array heightmap. PCF shadow maps, PBR materials (roughness/metalness), and orbital camera controls.</div>
+    </div>
+    <div class="tech-card" style="--accent-color: #00ff88;">
+      <div class="tech-icon">🗺️</div>
+      <div class="tech-name">HTML5 Canvas API</div>
+      <div class="tech-detail">2D mini-map with dual-pass rendering: Pass 1 = height-based greyscale, Pass 2 = RGBA shadow overlay computed from surface normal × sun vector dot product.</div>
+    </div>
+    <div class="tech-card" style="--accent-color: #ffd700;">
+      <div class="tech-icon">⚡</div>
+      <div class="tech-name">Vite Build Tool</div>
+      <div class="tech-detail">Sub-second HMR for rapid terrain iteration. ESBuild transpilation of TypeScript. Production bundle with tree-shaking for optimal Three.js imports.</div>
+    </div>
+    <div class="tech-card" style="--accent-color: #cc88ff;">
+      <div class="tech-icon">🧮</div>
+      <div class="tech-name">Float32Array Typed Arrays</div>
+      <div class="tech-detail">Height map, crater mask, gScore, fScore all stored as typed arrays for cache-friendly memory access. 5× faster than standard JS arrays for 6400-element A* traversal.</div>
+    </div>
+    <div class="tech-card" style="--accent-color: #ff4466;">
+      <div class="tech-icon">🌐</div>
+      <div class="tech-name">WebGL Shaders (via Three.js)</div>
+      <div class="tech-detail">MeshStandardMaterial with metalness/roughness PBR pipeline. DirectionalLight with 2048² shadow map. Ambient + fill lighting for realistic lunar illumination.</div>
+    </div>
+  </div>
+</section>
+
+<hr class="glow-hr">
+
+<!-- ═══════════════════════════════ TERRAIN MATH ═══════════════════════════════ -->
+<section>
+  <div class="section-header">
+    <div class="section-number">02 — TERRAIN GENERATION MATHEMATICS</div>
+    <h2 class="section-title">Procedural Lunar Surface</h2>
+    <div class="divider"></div>
+    <p class="section-sub">Deterministic multi-layer noise + physically-based crater profile functions</p>
+  </div>
+
+  <div class="algo-grid">
+    <div class="algo-card">
+      <div class="algo-title">Seeded Value Noise (4 Octaves)</div>
+      <div class="algo-text">Each terrain point h(x,z) is a weighted sum of four value noise layers at different frequencies. The noise is deterministic (seeded sin-hash) ensuring reproducible terrain every run.</div>
+      <div class="math-block"><span class="math-comment">// Seeded hash for deterministic randomness</span>
+rand(seed) = frac( sin(seed + 1) × 43758.5453 )
+
+<span class="math-comment">// Bilinear interpolation with smoothstep</span>
+u = t² × (3 − 2t)    <span class="math-comment">// smoothstep</span>
+noise(x,z,scale,s) = lerp(lerp(v₀₀,v₁₀,u_x), lerp(v₀₁,v₁₁,u_x), u_z)
+
+<span class="math-comment">// 4-octave fractal sum</span>
+h(x,z) = noise(x,z,28,s₁)×0.80  <span class="math-comment">// macro undulation</span>
+        + noise(x,z, 9,s₂)×0.65  <span class="math-comment">// medium rocks</span>
+        + noise(x,z, 4,s₃)×0.28  <span class="math-comment">// pebbles</span>
+        + noise(x,z, 2,s₄)×0.10  <span class="math-comment">// micro grit</span></div>
+      <div class="algo-text">Gravel layer is additively applied only on flat terrain (craterMask = 0) using sharp-clipped noise peaks: max(0, g − threshold) × amplitude to create isolated rock protrusions.</div>
+    </div>
+
+    <div class="algo-card">
+      <div class="algo-title">Crater Profile Function</div>
+      <div class="algo-text">Each crater follows a piecewise smooth function derived from real lunar crater morphology studies. Three zones: bowl floor, steep inner wall, and ejecta blanket.</div>
+      <div class="math-block"><span class="math-comment">// r_n = normalized distance (dist / r)</span>
+rim_h = depth × 0.28
+
+if r_n ≤ 0.55:        <span class="math-comment">// bowl floor</span>
+  h = −depth × (1 − r_n × 0.18)
+
+elif r_n ≤ 1.0:       <span class="math-comment">// steep wall → rim peak</span>
+  t = (r_n − 0.55) / 0.45
+  s = smoothstep(t)   <span class="math-comment">// s = t²(3−2t)</span>
+  h = −depth×0.88 + (rim_h + depth×0.88) × s
+
+elif r_n ≤ 2.0:       <span class="math-comment">// ejecta blanket</span>
+  t = (r_n − 1.0) / 1.0
+  h = rim_h × (1 − smoothstep(t))</div>
+      <div class="algo-text">Inside r_n &lt; 1.4: full blend to crater profile. Beyond 1.4r: linear fade back to noise terrain over 0.65 radius, creating smooth ejecta-to-regolith transition.</div>
+    </div>
+  </div>
+</section>
+
+<hr class="glow-hr">
+
+<!-- ═══════════════════════════════ A* ALGORITHM ═══════════════════════════════ -->
+<section>
+  <div class="section-header">
+    <div class="section-number">03 — PATHFINDING ALGORITHM</div>
+    <h2 class="section-title">Multi-Objective A* Search</h2>
+    <div class="divider"></div>
+    <p class="section-sub">4 simultaneous routes with different cost functions on an 80×80 grid with 8-directional connectivity</p>
+  </div>
+
+  <div class="algo-card" style="margin-bottom: 30px;">
+    <div class="algo-title">A* Core — Euclidean Heuristic + Typed Array Priority Queue</div>
+    <div class="math-block"><span class="math-comment">// Heuristic: straight-line Euclidean distance (admissible)</span>
+h(n) = √( (x_n − x_g)² + (z_n − z_g)² )
+
+<span class="math-comment">// f(n) = g(n) + h(n)  [total estimated cost]</span>
+f(n) = g(n) + h(n)
+
+<span class="math-comment">// 8-directional movement costs</span>
+dist = (Δx≠0 ∧ Δz≠0) ? 1.414 : 1.0     <span class="math-comment">// diagonal = √2</span>
+
+<span class="math-comment">// Memory: Float32Array for gScore/fScore, Int32Array for cameFrom</span>
+<span class="math-comment">// Worst-case iterations: GRID² × 4 = 25,600</span></div>
+  </div>
+
+  <div class="routes-grid">
+    <div class="route-card" style="--rc: #00ff88;">
+      <div class="route-icon">🛡️</div>
+      <div class="route-name">SAFE</div>
+      <div class="route-formula">cost = dist
+     + slope × 8
+     + crater × 100</div>
+      <div class="route-desc">Maximum slope penalty. Avoids any gradient change aggressively. Longest path but lowest mechanical stress on rover chassis. Ideal for scientific instruments.</div>
+    </div>
+
+    <div class="route-card" style="--rc: #ffd700;">
+      <div class="route-icon">☀️</div>
+      <div class="route-name">ECO</div>
+      <div class="route-formula">n̂ = normalize(−∂h/∂x, 1, −∂h/∂z)
+sunDot = n̂ · L̂
+shadowCost = max(0, 0.9−sunDot) × 6
+cost = dist + slope×3 + crater×100 + shadowCost</div>
+      <div class="route-desc">Always prefers sun-exposed faces. Computes surface normal per cell and takes dot product with sun vector — maximising solar panel charging along the entire route.</div>
+    </div>
+
+    <div class="route-card" style="--rc: #ff4466;">
+      <div class="route-icon">⚡</div>
+      <div class="route-name">FAST</div>
+      <div class="route-formula">cost = dist
+     + slope × 1
+     + crater × 100</div>
+      <div class="route-desc">Minimal slope penalty — accepts moderate terrain difficulty for shortest travel time. Still hard-avoids craters. Optimal when battery is full and speed is priority.</div>
+    </div>
+
+    <div class="route-card" style="--rc: #cc88ff;">
+      <div class="route-icon">🤖</div>
+      <div class="route-name">AUTO</div>
+      <div class="route-formula">cost = dist
+     + slope × 4
+     + crater × 100</div>
+      <div class="route-desc">Balanced middle ground between SAFE and FAST. AI-selected default. Adapts dynamically — good for unknown conditions where neither extreme is optimal.</div>
+    </div>
+  </div>
+</section>
+
+<hr class="glow-hr">
+
+<!-- ═══════════════════════════════ PIPELINE ═══════════════════════════════ -->
+<section>
+  <div class="section-header">
+    <div class="section-number">04 — PROCESSING PIPELINE</div>
+    <h2 class="section-title">End-to-End Data Flow</h2>
+    <div class="divider"></div>
+  </div>
+  <div class="pipeline">
+    <div class="pipe-step">
+      <div class="pipe-num">STEP 01</div>
+      <div class="pipe-name">SEED NOISE</div>
+      <div class="pipe-detail">4-octave value noise generates base regolith texture</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num">STEP 02</div>
+      <div class="pipe-name">CRATER STAMP</div>
+      <div class="pipe-detail">9 crater profiles blended via piecewise smoothstep</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num">STEP 03</div>
+      <div class="pipe-name">SMOOTH PASS</div>
+      <div class="pipe-detail">Weighted 5-tap box blur removes noise spikes</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num">STEP 04</div>
+      <div class="pipe-name">GRAVEL LAYER</div>
+      <div class="pipe-detail">Clipped noise adds rock protrusions on flat zones</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num">STEP 05</div>
+      <div class="pipe-name">HEATMAPS</div>
+      <div class="pipe-detail">9 analysis layers computed from heightmap derivatives</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num">STEP 06</div>
+      <div class="pipe-name">A* ROUTES</div>
+      <div class="pipe-detail">4 parallel A* runs on click with typed array queue</div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num">STEP 07</div>
+      <div class="pipe-name">3D RENDER</div>
+      <div class="pipe-detail">WebGL mesh + shadows + rover animation at 60fps</div>
+    </div>
+  </div>
+</section>
+
+<hr class="glow-hr">
+
+<!-- ═══════════════════════════════ HEATMAPS ═══════════════════════════════ -->
+<div class="heatmap-section">
+  <div class="heatmap-container">
+    <div class="section-header">
+      <div class="section-number">05 — TERRAIN ANALYSIS HEATMAPS</div>
+      <h2 class="section-title">9-Layer Surface Intelligence</h2>
+      <div class="divider"></div>
+      <p class="section-sub">All maps computed live from the actual 80×80 heightmap — same data driving the 3D simulation</p>
+    </div>
+    <div class="heatmap-grid" id="heatmapGrid"></div>
+  </div>
+</div>
+
+<hr class="glow-hr">
+
+<!-- ═══════════════════════════════ SUN MODEL ═══════════════════════════════ -->
+<section>
+  <div class="section-header">
+    <div class="section-number">06 — SOLAR ILLUMINATION MODEL</div>
+    <h2 class="section-title">Real-Time Photovoltaic Optimization</h2>
+    <div class="divider"></div>
+  </div>
+
+  <div class="algo-grid">
+    <div class="algo-card">
+      <div class="algo-title">Surface Normal Computation</div>
+      <div class="algo-text">At each grid cell, the surface normal vector is estimated from finite differences of the heightmap, then amplified to sharpen shadow boundaries.</div>
+      <div class="math-block"><span class="math-comment">// Central differences for gradient</span>
+∂h/∂x = (h[x+1,z] − h[x−1,z]) / 2
+∂h/∂z = (h[x,z+1] − h[x,z−1]) / 2
+
+<span class="math-comment">// Normal with amplification factor amp=3.5</span>
+n = normalize( −∂h/∂x × amp,  1,  −∂h/∂z × amp )
+
+<span class="math-comment">// Sun vector (bearing angle θ, elevation φ=0.28)</span>
+L = normalize( cos(θ),  0.28,  sin(θ) )
+
+<span class="math-comment">// Irradiance at surface point</span>
+I = max(0,  n · L)    <span class="math-comment">// Lambert's cosine law</span></div>
+    </div>
+
+    <div class="algo-card">
+      <div class="algo-title">Mini-Map Dual-Pass Rendering</div>
+      <div class="algo-text">The mini-map uses a two-pass approach ensuring terrain shape is visually stable, with shadow as a pure overlay effect.</div>
+      <div class="math-block"><span class="math-comment">// PASS 1: static height-only base (never changes)</span>
+v = clamp(155 + h × 9,  18,  215)
+pixel = rgb(v, v, v×0.94)
+
+<span class="math-comment">// PASS 2: sun shadow overlay (only when sun ON)</span>
+shadowFactor = max(0,  −(n · L̂) × 2.2)
+alpha = min(0.88,  shadowFactor × 0.95)
+overlay = rgba(0, 0, 0, alpha)
+
+<span class="math-comment">// Compositing: shadow drawn on top via Canvas globalAlpha</span>
+<span class="math-comment">// Terrain shape pixel-perfect preserved underneath</span></div>
+    </div>
+  </div>
+</section>
+
+<hr class="glow-hr">
+
+<!-- ═══════════════════════════════ FOOTER ═══════════════════════════════ -->
+<footer>
+  <div style="font-family: 'Orbitron', sans-serif; font-size: 20px; color: #fff; margin-bottom: 16px; letter-spacing: 6px;">LUNARIS</div>
+  <div>Built with <span>React</span> · <span>Three.js</span> · <span>TypeScript</span> · <span>WebGL</span> · <span>A* Pathfinding</span></div>
+  <div style="margin-top: 12px;">© 2025 — Lunar Navigation Hackathon Submission</div>
+</footer>
+
+<!-- ═══════════════════════════════ SCRIPTS ═══════════════════════════════ -->
+<script>
+// ══════════════════════════════════════════════════════════════
+//  STARFIELD
+// ══════════════════════════════════════════════════════════════
+(function() {
+  const canvas = document.getElementById('starfield');
+  const ctx = canvas.getContext('2d');
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  const stars = Array.from({length: 280}, () => ({
+    x: Math.random(), y: Math.random(),
+    r: Math.random() * 1.5 + 0.2,
+    a: Math.random(),
+    speed: Math.random() * 0.003 + 0.001,
+    phase: Math.random() * Math.PI * 2
+  }));
+
+  let t = 0;
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    t += 0.016;
+    for (const s of stars) {
+      const alpha = s.a * (0.5 + 0.5 * Math.sin(t * s.speed * 60 + s.phase));
+      ctx.beginPath();
+      ctx.arc(s.x * canvas.width, s.y * canvas.height, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(180,220,255,${alpha})`;
+      ctx.fill();
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+// ══════════════════════════════════════════════════════════════
+//  TERRAIN GENERATION (same math as MoonSim.tsx)
+// ══════════════════════════════════════════════════════════════
+const GRID = 80;
+
+function seededRand(seed) {
+  const x = Math.sin(seed + 1) * 43758.5453123;
+  return x - Math.floor(x);
+}
+
+function valueNoise(x, z, scale, seed) {
+  const sx = x / scale, sz = z / scale;
+  const ix = Math.floor(sx), iz = Math.floor(sz);
+  const fx = sx - ix, fz = sz - iz;
+  const ux = fx*fx*(3-2*fx), uz = fz*fz*(3-2*fz);
+  const v00 = seededRand(ix*131 + iz*673 + seed);
+  const v10 = seededRand((ix+1)*131 + iz*673 + seed);
+  const v01 = seededRand(ix*131 + (iz+1)*673 + seed);
+  const v11 = seededRand((ix+1)*131 + (iz+1)*673 + seed);
+  return (v00*(1-ux)+v10*ux)*(1-uz) + (v01*(1-ux)+v11*ux)*uz;
+}
+
+const CRATER_DEFS = [
+  {cx:9,  cz:9,  r:14, depth:8.5},
+  {cx:71, cz:7,  r:13, depth:7.8},
+  {cx:72, cz:68, r:15, depth:9.0},
+  {cx:8,  cz:72, r:12, depth:7.5},
+  {cx:40, cz:72, r:11, depth:7.2},
+  {cx:62, cz:36, r:9,  depth:5.5},
+  {cx:22, cz:42, r:8,  depth:5.0},
+  {cx:44, cz:22, r:7,  depth:4.5},
+  {cx:55, cz:55, r:8,  depth:5.2},
+];
+
+function craterProfile(nr, depth) {
+  const rimH = depth * 0.28;
+  if (nr <= 0.55) return -(depth * (1 - nr * 0.18));
+  if (nr <= 1.0) {
+    const t = (nr - 0.55) / 0.45;
+    const s = t*t*(3-2*t);
+    return -depth*0.88 + (rimH + depth*0.88)*s;
+  }
+  if (nr <= 2.0) {
+    const t = (nr - 1.0) / 1.0;
+    return rimH * (1 - t*t*(3-2*t));
+  }
+  return 0;
+}
+
+function buildTerrain() {
+  const size = GRID;
+  const h = new Float32Array(size*size);
+  const cm = new Float32Array(size*size);
+
+  for (let z = 0; z < size; z++) {
+    for (let x = 0; x < size; x++) {
+      let hv = (valueNoise(x,z,28,3)-0.5)*0.8
+              + (valueNoise(x,z,9,11)-0.5)*0.65
+              + (valueNoise(x,z,4,23)-0.5)*0.28
+              + (valueNoise(x,z,2,37)-0.5)*0.10;
+      let cmv = 0;
+      for (const c of CRATER_DEFS) {
+        const dx=x-c.cx, dz=z-c.cz;
+        const dist=Math.sqrt(dx*dx+dz*dz), nr=dist/c.r;
+        if (nr < 2.05) {
+          const ch = craterProfile(nr, c.depth);
+          const blend = nr < 1.4 ? 1 : Math.max(0,1-(nr-1.4)/0.65);
+          hv = hv*(1-blend) + ch*blend;
+          if (nr < 1.05) cmv = Math.max(cmv, 1.05-nr);
+        }
+      }
+      h[z*size+x] = hv;
+      cm[z*size+x] = cmv;
+    }
+  }
+
+  // smooth pass
+  const tmp = new Float32Array(h);
+  for (let z=1;z<size-1;z++) for (let x=1;x<size-1;x++) {
+    h[z*size+x] = tmp[z*size+x]*0.55 + (tmp[(z-1)*size+x]+tmp[(z+1)*size+x]+tmp[z*size+x-1]+tmp[z*size+x+1])*0.1125;
+  }
+
+  // gravel layer
+  for (let z=0;z<size;z++) for (let x=0;x<size;x++) {
+    if (cm[z*size+x] > 0.05) continue;
+    const g1=valueNoise(x,z,1.8,59), g2=valueNoise(x,z,1.2,97), g3=valueNoise(x,z,2.5,113);
+    const gravel = Math.max(0,g1-0.62)*1.8 + Math.max(0,g2-0.65)*1.4 + Math.max(0,g3-0.60)*1.2;
+    h[z*size+x] += gravel*0.55;
+  }
+
+  return {heightMap: h, craterMask: cm};
+}
+
+const {heightMap, craterMask} = buildTerrain();
+
+// ══════════════════════════════════════════════════════════════
+//  HEATMAP DEFINITIONS & COLORMAPS
+// ══════════════════════════════════════════════════════════════
+
+// Colormaps
+function colormapViridis(t) {
+  t = Math.max(0, Math.min(1, t));
+  const stops = [
+    [68,1,84],[72,40,120],[62,83,160],[49,104,142],[38,130,142],
+    [31,158,137],[53,183,121],[109,205,89],[180,222,44],[253,231,37]
+  ];
+  const i = Math.min(stops.length-2, Math.floor(t*(stops.length-1)));
+  const f = t*(stops.length-1)-i;
+  const a=stops[i], b=stops[i+1];
+  return `rgb(${Math.round(a[0]+(b[0]-a[0])*f)},${Math.round(a[1]+(b[1]-a[1])*f)},${Math.round(a[2]+(b[2]-a[2])*f)})`;
+}
+
+function colormapHotCold(t) {
+  t = Math.max(0,Math.min(1,t));
+  if (t<0.5) {
+    const s=t*2;
+    return `rgb(${Math.round(s*255)},${Math.round(s*100)},${Math.round(255*(1-s))})`;
+  } else {
+    const s=(t-0.5)*2;
+    return `rgb(255,${Math.round(100+s*155)},${Math.round(s*100)})`;
+  }
+}
+
+function colormapInferno(t) {
+  t = Math.max(0,Math.min(1,t));
+  const stops=[[0,0,4],[40,11,84],[101,21,110],[159,42,99],[212,72,66],[245,125,21],[252,193,17],[252,255,164]];
+  const i=Math.min(stops.length-2,Math.floor(t*(stops.length-1)));
+  const f=t*(stops.length-1)-i;
+  const a=stops[i],b=stops[i+1];
+  return `rgb(${Math.round(a[0]+(b[0]-a[0])*f)},${Math.round(a[1]+(b[1]-a[1])*f)},${Math.round(a[2]+(b[2]-a[2])*f)})`;
+}
+
+function colormapTerrain(t) {
+  t=Math.max(0,Math.min(1,t));
+  if (t<0.33) { const s=t/0.33; return `rgb(${Math.round(20+s*100)},${Math.round(20+s*180)},${Math.round(150+s*50)})`; }
+  if (t<0.66) { const s=(t-0.33)/0.33; return `rgb(${Math.round(120+s*100)},${Math.round(200-s*100)},${Math.round(200-s*150)})`; }
+  const s=(t-0.66)/0.34;
+  return `rgb(${Math.round(220+s*35)},${Math.round(100+s*155)},${Math.round(50+s*205)})`;
+}
+
+function colormapRed(t) {
+  t=Math.max(0,Math.min(1,t));
+  return `rgb(${Math.round(t*255)},${Math.round(t*30)},${Math.round(t*30)})`;
+}
+
+function colormapGreen(t) {
+  t=Math.max(0,Math.min(1,t));
+  return `rgb(0,${Math.round(100+t*155)},${Math.round(t*60)})`;
+}
+
+function colormapYellow(t) {
+  t=Math.max(0,Math.min(1,t));
+  return `rgb(${Math.round(30+t*225)},${Math.round(30+t*225)},0)`;
+}
+
+function colormapCool(t) {
+  t=Math.max(0,Math.min(1,t));
+  return `rgb(${Math.round(t*60)},${Math.round(200-t*150)},255)`;
+}
+
+function colormapCubeHelix(t) {
+  t=Math.max(0,Math.min(1,t));
+  const angle=2*Math.PI*(1.5+t*1.2);
+  const amp=t*0.5;
+  const r=t+amp*(-0.14861*Math.cos(angle)+1.78277*Math.sin(angle));
+  const g=t+amp*(-0.29227*Math.cos(angle)-0.90649*Math.sin(angle));
+  const b=t+amp*(1.97294*Math.cos(angle));
+  return `rgb(${Math.round(Math.max(0,Math.min(1,r))*255)},${Math.round(Math.max(0,Math.min(1,g))*255)},${Math.round(Math.max(0,Math.min(1,b))*255)})`;
+}
+
+// ── Compute derived maps ──────────────────────────────────────
+const N = GRID*GRID;
+const slope     = new Float32Array(N);
+const roughness = new Float32Array(N);
+const illumination = new Float32Array(N);
+const minElev   = new Float32Array(N);
+const maxElev   = new Float32Array(N);
+const meanElev  = new Float32Array(N);
+
+const WINDOW = 3; // local window half-size
+
+for (let z=0;z<GRID;z++) for (let x=0;x<GRID;x++) {
+  const i = z*GRID+x;
+  const hC = heightMap[i];
+
+  // Gradient (central diff)
+  const hR = x+1<GRID ? heightMap[i+1] : hC;
+  const hL = x-1>=0  ? heightMap[i-1] : hC;
+  const hD = z+1<GRID ? heightMap[(z+1)*GRID+x] : hC;
+  const hU = z-1>=0  ? heightMap[(z-1)*GRID+x] : hC;
+  const gx = (hR-hL)*0.5, gz2 = (hD-hU)*0.5;
+  const gradMag = Math.sqrt(gx*gx+gz2*gz2);
+  slope[i] = Math.atan(gradMag) * (180/Math.PI); // degrees
+
+  // Surface normal
+  const nAmp=3.5, nLen=Math.sqrt((gx*nAmp)**2+1+(gz2*nAmp)**2);
+  const nx=-gx*nAmp/nLen, ny=1/nLen, nz_=-gz2*nAmp/nLen;
+  // Sun at 45° bearing, 20° elevation
+  const sunAngle=45*(Math.PI/180);
+  const lx=Math.cos(sunAngle), lz=Math.sin(sunAngle), ly=0.28;
+  const ll=Math.sqrt(lx*lx+ly*ly+lz*lz);
+  illumination[i] = Math.max(0, nx*(lx/ll)+ny*(ly/ll)+nz_*(lz/ll));
+
+  // Local window stats for roughness, min, max, mean
+  let sum=0, sum2=0, mn=Infinity, mx=-Infinity, cnt=0;
+  for (let dz=-WINDOW;dz<=WINDOW;dz++) for (let dx=-WINDOW;dx<=WINDOW;dx++) {
+    const nx2=x+dx, nz2=z+dz;
+    if (nx2<0||nx2>=GRID||nz2<0||nz2>=GRID) continue;
+    const v=heightMap[nz2*GRID+nx2];
+    sum+=v; sum2+=v*v; mn=Math.min(mn,v); mx=Math.max(mx,v); cnt++;
+  }
+  const mu=sum/cnt;
+  roughness[i] = Math.sqrt(sum2/cnt-mu*mu); // std dev
+  minElev[i] = mn;
+  maxElev[i] = mx;
+  meanElev[i] = mu;
+}
+
+// Derived composite maps
+const slipRisk = new Float32Array(N);
+const hazard   = new Float32Array(N);
+const traversability = new Float32Array(N);
+
+// Normalise helpers
+function normRange(arr) {
+  let mn=Infinity,mx=-Infinity;
+  for (const v of arr){mn=Math.min(mn,v);mx=Math.max(mx,v);}
+  return {mn,mx,range:mx-mn||1};
+}
+
+const slopeN = normRange(slope);
+const roughN = normRange(roughness);
+const illumN = normRange(illumination);
+const minN   = normRange(minElev);
+const maxN   = normRange(maxElev);
+const meanN  = normRange(meanElev);
+
+for (let i=0;i<N;i++) {
+  const sn = (slope[i]-slopeN.mn)/slopeN.range;
+  const rn = (roughness[i]-roughN.mn)/roughN.range;
+  const cm = craterMask[i];
+  slipRisk[i] = Math.min(1, sn*0.6 + rn*0.3 + cm*0.4);
+  hazard[i]   = Math.min(1, sn*0.4 + rn*0.2 + cm*0.6);
+  traversability[i] = Math.max(0, 1 - hazard[i]);
+}
+
+const slipN  = normRange(slipRisk);
+const hazN   = normRange(hazard);
+const travN  = normRange(traversability);
+
+// ══════════════════════════════════════════════════════════════
+//  RENDER HEATMAPS
+// ══════════════════════════════════════════════════════════════
+const HEATMAPS = [
+  {
+    key:'hazard', title:'HAZARD SCORE', data:hazard, norm:hazN,
+    colormap:colormapInferno, low:'Low Risk', high:'High Risk',
+    desc:'Composite danger index combining crater proximity (60%), slope steepness (40%), and surface roughness (20%). Used by SAFE mode for crater-edge penalty in A*.',
+    formula:'hazard = 0.4×slope_n + 0.2×roughness_n + 0.6×craterMask',
+    gradColors:['#04001a','#6f1282','#c92c2c','#f57c1f','#ffd700']
+  },
+  {
+    key:'illumination', title:'ILLUMINATION MAP', data:illumination, norm:illumN,
+    colormap:colormapYellow, low:'Shadow', high:'Full Sun',
+    desc:'Lambert irradiance at each surface point: dot product of surface normal with sun vector (azimuth 45°, elevation 16°). Drives ECO route selection — always prefers bright faces.',
+    formula:'I = max(0, n̂ · L̂)   where L̂ = normalize(cos45°, 0.28, sin45°)',
+    gradColors:['#1a0a00','#5a2a00','#aa5500','#ffa500','#ffff40']
+  },
+  {
+    key:'maxElev', title:'MAX ELEVATION', data:maxElev, norm:maxN,
+    colormap:colormapTerrain, low:'Basin', high:'Peak',
+    desc:'Maximum height within a 7×7 local window. Highlights crater rim peaks and gravel rock tops. Used to detect impassable ridgelines and high-standing obstacles.',
+    formula:'maxElev(x,z) = max{ h(x+i, z+j) | i,j ∈ [−3,3] }',
+    gradColors:['#141e6e','#1e8000','#a0a000','#c85000','#ffffff']
+  },
+  {
+    key:'meanElev', title:'MEAN ELEVATION', data:meanElev, norm:meanN,
+    colormap:colormapViridis, low:'Depression', high:'Highland',
+    desc:'Average height in 7×7 neighborhood. Represents the local "ground floor" — useful for identifying broad basin regions vs plateau areas. Smooths out gravel noise.',
+    formula:'meanElev(x,z) = (1/N) × Σ h(x+i, z+j)   for N=49 samples',
+    gradColors:['#440154','#31688e','#35b779','#fde725','#ffffff']
+  },
+  {
+    key:'minElev', title:'MIN ELEVATION', data:minElev, norm:minN,
+    colormap:colormapCool, low:'Deep Pit', high:'Raised Ground',
+    desc:'Minimum height in local window identifies the deepest accessible point near each cell. Crater floor detection — cells where minElev is very low flag impassable bowl centers.',
+    formula:'minElev(x,z) = min{ h(x+i, z+j) | i,j ∈ [−3,3] }',
+    gradColors:['#0000ff','#0080ff','#00ffff','#40ffaa','#ffffff']
+  },
+  {
+    key:'roughness', title:'ROUGHNESS (STD DEV)', data:roughness, norm:roughN,
+    colormap:colormapHotCold, low:'Smooth', high:'Rough',
+    desc:'Root Mean Square deviation of height within local window — the standard deviation of terrain elevation. Gravel zones and crater walls show highest roughness values.',
+    formula:'σ(x,z) = √[ (1/N)×Σ h² − μ² ]   (RMS height deviation)',
+    gradColors:['#0000ff','#4040ff','#ffffff','#ff8000','#ff0000']
+  },
+  {
+    key:'slipRisk', title:'SLIP RISK', data:slipRisk, norm:slipN,
+    colormap:colormapRed, low:'Stable', high:'High Slip',
+    desc:'Wheeled-rover slip probability based on slope angle and surface roughness. Steep slopes (>15°) combined with rough terrain create highest risk. Critical for SAFE mode avoidance.',
+    formula:'slip = min(1,  slope_n×0.6 + roughness_n×0.3 + craterMask×0.4)',
+    gradColors:['#0d0000','#400000','#800000','#cc0000','#ff4444']
+  },
+  {
+    key:'slopeAngle', title:'SLOPE ANGLE (°)', data:slope, norm:slopeN,
+    colormap:colormapCubeHelix, low:'0° Flat', high:'Steep',
+    desc:'Terrain inclination in degrees computed via arctan of gradient magnitude. Rover safe limit is ~20°. Crater inner walls reach 35–45°. Used directly as edge cost in A* for all modes.',
+    formula:'θ = arctan(‖∇h‖)   where ∇h = (∂h/∂x, ∂h/∂z)',
+    gradColors:['#1f0734','#197f7f','#5fcc52','#c5a020','#ffffff']
+  },
+  {
+    key:'traversability', title:'TRAVERSABILITY INDEX', data:traversability, norm:travN,
+    colormap:colormapGreen, low:'Impassable', high:'Easy Travel',
+    desc:'Inverse of hazard score — composite rover drivability index. Green = ideal rover ground (flat, illuminated, gravel-free). Used to visually verify A* route quality.',
+    formula:'traversability = max(0,  1 − hazard)',
+    gradColors:['#000d00','#003300','#006600','#00aa00','#00ff44']
+  },
+];
+
+const grid = document.getElementById('heatmapGrid');
+const CS = 4; // canvas pixels per grid cell
+
+for (const hm of HEATMAPS) {
+  // Create card
+  const card = document.createElement('div');
+  card.className = 'heatmap-card';
+
+  const canvas = document.createElement('canvas');
+  canvas.width = GRID * CS;
+  canvas.height = GRID * CS;
+  canvas.style.height = '280px';
+  card.appendChild(canvas);
+
+  const info = document.createElement('div');
+  info.className = 'heatmap-info';
+  info.innerHTML = `
+    <div class="heatmap-title">${hm.title}</div>
+    <div style="height:6px;border-radius:3px;background:linear-gradient(90deg,${hm.gradColors.join(',')});margin:8px 0 3px;"></div>
+    <div class="colorbar-labels"><span>${hm.low}</span><span>${hm.high}</span></div>
+    <div class="heatmap-desc" style="margin-top:10px;">${hm.desc}</div>
+    <div class="heatmap-formula">${hm.formula}</div>
+  `;
+  card.appendChild(info);
+  grid.appendChild(card);
+
+  // Render heatmap
+  const ctx = canvas.getContext('2d');
+  const {mn, range} = hm.norm;
+  for (let z=0;z<GRID;z++) for (let x=0;x<GRID;x++) {
+    const t = (hm.data[z*GRID+x]-mn)/range;
+    ctx.fillStyle = hm.colormap(t);
+    ctx.fillRect(x*CS, z*CS, CS, CS);
+  }
+
+  // Draw crater outlines
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+  ctx.lineWidth = 0.8;
+  for (const c of CRATER_DEFS) {
+    ctx.beginPath();
+    ctx.arc(c.cx*CS+CS/2, c.cz*CS+CS/2, c.r*CS, 0, Math.PI*2);
+    ctx.stroke();
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+2026-03-28T01:45:33.079456Z  INFO tailwindcss_oxide::scanner: Provided sources:
+2026-03-28T01:45:33.079540Z  INFO tailwindcss_oxide::scanner: Source: PublicSourceEntry { base: "C:/Users/Arda/Desktop/Moon-Route-Planner/artifacts/moon-sim", pattern: "**/*", negated: false }
+2026-03-28T01:45:33.079690Z  INFO tailwindcss_oxide::scanner: Optimized sources:
+2026-03-28T01:45:33.079705Z  INFO tailwindcss_oxide::scanner: Source: Auto { base: "C:\\Users\\Arda\\Desktop\\Moon-Route-Planner\\artifacts\\moon-sim" }
