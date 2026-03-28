@@ -134,18 +134,33 @@ function aStar(
         // avoids slopes, avoids craters heavily
         cost += slope * 8 + craterPenalty * 100;
       } else if (mode === "eco") {
-        // avoids craters, prefers sun-lit areas if sun enabled
-        let sunBonus = 0;
-        if (sunEnabled) {
-          const wx = nx / g;
-          const wz = nz / g;
-          const sunRad = (sunAngle * Math.PI) / 180;
-          const sx = Math.cos(sunRad);
-          const sz = Math.sin(sunRad);
-          const dot = wx * sx + wz * sz;
-          sunBonus = (1 - Math.max(0, dot)) * 3;
-        }
-        cost += slope * 3 + craterPenalty * 100 + sunBonus;
+        // ECO: always prefers sun-exposed terrain (best for solar-powered rover)
+        // Uses actual surface normal dot product with sun direction — always active
+        const sunRad = (sunAngle ?? 45) * (Math.PI / 180);
+        const lx = Math.cos(sunRad);
+        const lz = Math.sin(sunRad);
+        const ly = 0.4; // low sun elevation
+        const llen = Math.sqrt(lx * lx + ly * ly + lz * lz);
+
+        // Surface normal at this cell from height gradient
+        const hC = heightMap[ni];
+        const hR = nx + 1 < g ? heightMap[idx(nx + 1, nz)] : hC;
+        const hL = nx - 1 >= 0 ? heightMap[idx(nx - 1, nz)] : hC;
+        const hD = nz + 1 < g ? heightMap[idx(nx, nz + 1)] : hC;
+        const hU = nz - 1 >= 0 ? heightMap[idx(nx, nz - 1)] : hC;
+        const dhdx = (hR - hL) * 0.5;
+        const dhdz = (hD - hU) * 0.5;
+        const nAmp = 2.0;
+        const nLen = Math.sqrt((dhdx * nAmp) ** 2 + 1 + (dhdz * nAmp) ** 2);
+        const nxN = -(dhdx * nAmp) / nLen;
+        const nyN = 1 / nLen;
+        const nzN = -(dhdz * nAmp) / nLen;
+        const sunDot = nxN * (lx / llen) + nyN * (ly / llen) + nzN * (lz / llen);
+
+        // sunExposure: 1.0 = fully lit, 0 = edge-on, negative = in shadow
+        // Add cost for shadowed cells (make ECO avoid dark/shadowed terrain)
+        const shadowCost = Math.max(0, 0.9 - sunDot) * 6;
+        cost += slope * 3 + craterPenalty * 100 + shadowCost;
       } else if (mode === "fast") {
         // shorter path, ignores slope a bit but avoids craters
         cost += slope * 1 + craterPenalty * 100;
